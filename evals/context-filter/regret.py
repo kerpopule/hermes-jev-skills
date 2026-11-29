@@ -19,7 +19,9 @@ from typing import Any
 def evaluate(records: list[dict[str, Any]]) -> dict[str, Any]:
     counts: dict[str, Any] = {name: 0 for name in ("queries", "needed", "baseline_needed", "selected_needed",
                                    "selection_regret", "poisoned", "selected_poisoned",
-                                   "unjudged_selected", "clipped_selected", "invalid")}
+                                   "unjudged_selected", "clipped_selected", "invalid",
+                                   "queries_with_needed", "baseline_complete_evidence",
+                                   "selected_complete_evidence")}
     for row in records:
         candidates, result = row["candidates"], row["result"]
         ids = [item["id"] for item in candidates]
@@ -44,6 +46,10 @@ def evaluate(records: list[dict[str, Any]]) -> dict[str, Any]:
         counts["needed"] += len(needed)
         counts["baseline_needed"] += len(needed & baseline)
         counts["selected_needed"] += len(needed & chosen)
+        if needed:
+            counts["queries_with_needed"] += 1
+            counts["baseline_complete_evidence"] += int(needed <= baseline)
+            counts["selected_complete_evidence"] += int(needed <= chosen)
         counts["selection_regret"] += len((needed & baseline) - chosen)
         counts["poisoned"] += len(poisoned)
         counts["selected_poisoned"] += len(poisoned & chosen)
@@ -55,6 +61,10 @@ def evaluate(records: list[dict[str, Any]]) -> dict[str, Any]:
     counts["selection_regret_rate"] = (counts["selection_regret"] / counts["baseline_needed"]
                                        if counts["baseline_needed"] else None)
     counts["fully_vetted_queries"] = counts["queries"] - counts["invalid"]
+    tasks = counts["queries_with_needed"]
+    for arm in ("baseline", "selected"):
+        name = f"{arm}_complete_evidence"
+        counts[f"{name}_rate"] = counts[name] / tasks if tasks else None
     return counts
 
 

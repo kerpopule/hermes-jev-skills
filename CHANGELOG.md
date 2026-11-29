@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Measure whether context filtering kept every labelled evidence passage for each task, alongside passage-level selection regret. No change to live filtering.
+
 ## 0.25.3 (2026-11-12)
 
 Released by the daily Jev steward: 3 commit(s) on main since v0.25.2.
