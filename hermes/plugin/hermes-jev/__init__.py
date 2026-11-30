@@ -458,6 +458,27 @@ def _keep_routing_request(request: Dict[str, Any], model: str, provider: str,
           "reason": f"{reason}; retaining original model and effort"})
 
 
+def _catalog_provider(provider: str) -> str:
+    """Resolve the provider key used for capability-map lookups.
+
+    A custom Hermes endpoint is not a models.dev provider: honour the same
+    provider_aliases.custom declaration the routing path uses, so effort capability
+    lookups hit the operator's exact ``alias:model`` key instead of a
+    never-matching ``custom:model`` one. Falls back to the raw provider name when no
+    alias is declared.
+    """
+    if provider == "custom":
+        try:
+            aliases = route.load_config().get("provider_aliases")
+        except Exception:
+            aliases = None
+        alias = aliases.get("custom") if isinstance(aliases, dict) else None
+        if isinstance(alias, str) and alias and ":" not in alias:
+            return alias
+        return "custom"
+    return catalog.HERMES_ALIASES.get(provider, provider)
+
+
 def _on_llm_request(request: Optional[Dict[str, Any]] = None, session_id: str = "", turn_id: Any = None,
                     model: str = "", provider: str = "", base_url: str = "", **_: Any) -> Any:
     mode = _setting("routing", "off")
@@ -492,17 +513,10 @@ def _on_llm_request(request: Optional[Dict[str, Any]] = None, session_id: str = 
         return _keep_routing_request(request, model, provider, mode, first_request, "routing_decision_pending")
     route_answers: Any = None
     if decision is None:                       # first API call of this turn: ask Jev exactly once
-        catalog_provider = catalog.HERMES_ALIASES.get(provider, provider)
         # A custom Hermes endpoint is not a models.dev provider. Never silently lift the
         # same-provider guard: another pool could name a model this endpoint cannot serve.
         # An operator may declare the provider backed by this endpoint explicitly.
-        if provider == "custom":
-            try:
-                aliases = route.load_config().get("provider_aliases")
-            except Exception:  # malformed config keeps the current model
-                aliases = None
-            alias = aliases.get("custom") if isinstance(aliases, dict) else None
-            catalog_provider = alias if isinstance(alias, str) and alias and ":" not in alias else "custom"
+        catalog_provider = _catalog_provider(provider)
         # Some Hermes paths hand us an already-prefixed model id; normalising here keeps
         # the decision string honest and keeps the pinned check comparing like with like.
         bare = model.split(":", 1)[1] if model.startswith((f"{catalog_provider}:", f"{provider}:")) else model
@@ -612,7 +626,7 @@ def _on_llm_request(request: Optional[Dict[str, Any]] = None, session_id: str = 
     # Off by default; `jevkit/effort.py` returns None whenever the table is not configured
     # or the answer is not there, and None leaves the request alone.
     effort_level = None
-    model_key = f"{catalog.HERMES_ALIASES.get(provider, provider)}:{effective}"
+    model_key = f"{_catalog_provider(provider)}:{effective}"
     # Shadow is observation only. Explicit user effort, including a provider-specific
     # reasoning object, always wins. An exact provider:model capability declaration is
     # required: neither an arbitrary model nor a custom relay can be assumed to accept it.
