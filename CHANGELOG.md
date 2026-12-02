@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix effort routing silently doing nothing for custom endpoints. A custom Hermes endpoint is not a models.dev provider, so the effort capability map was keyed on a never-matching `custom:<model>` entry; every exact-model capability lookup missed and no level — including `high` — could ever be applied. The effort path now resolves the same `provider_aliases.custom` declaration the routing path already honoured (`<alias>:<model>`), falling back to the raw provider when no alias is declared. Only a recognized provider prefix is stripped when building the capability key, so unchanged requests carrying `custom:<model>` or `<alias>:<model>` resolve identically to the bare spelling while meaningful model colons (Ollama tags) are preserved. Thanks @phaze9.
+
 ## 0.25.3 (2026-11-12)
 
 Released by the daily Jev steward: 3 commit(s) on main since v0.25.2.
