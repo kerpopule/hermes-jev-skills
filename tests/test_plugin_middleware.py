@@ -661,6 +661,57 @@ class EffortCustomProviderTests(unittest.TestCase):
             result = self.turn(session="custom-effort-unsupported")
         self.assertIsNone(result)  # no effort applied and no model swap: the request is left alone
 
+    def _unsupported_config(self):
+        def fake_load_config_unsupported(path=None):
+            cfg = dict(plugin.route.DEFAULT_CONFIG)
+            cfg["tiers"] = {"hard": {"coding": ["omlx:inkling-2-mini"]}}
+            cfg["cache_repeat_asks"] = False
+            cfg["provider_aliases"] = {"custom": "omlx"}
+            cfg["effort"] = {"enabled": True,
+                             "levels": ["low", "medium", "high", "xhigh"],
+                             "models": {"omlx:inkling-2-mini": ["low", "medium"]}}
+            return cfg
+        return fake_load_config_unsupported
+
+    def test_effort_key_preserves_meaningful_model_colons(self):
+        # A custom endpoint's alias prefix is stripped, but a model-tag colon is kept.
+        self.assertEqual(plugin._effort_model_key("inkling-2-mini:latest", "custom"),
+                         "omlx:inkling-2-mini:latest")
+        self.assertEqual(plugin._effort_model_key("custom:inkling-2-mini:latest", "custom"),
+                         "omlx:inkling-2-mini:latest")
+        # Ollama tag colons are meaningful and must never be stripped.
+        self.assertEqual(plugin._effort_model_key("huihui-qwen38-abli:latest", "ollama"),
+                         "ollama:huihui-qwen38-abli:latest")
+        self.assertEqual(plugin._effort_model_key("ollama:huihui-qwen38-abli:latest", "ollama"),
+                         "ollama:huihui-qwen38-abli:latest")
+
+    def test_effort_resolves_for_a_custom_prefixed_unchanged_request(self):
+        result = self.turn(session="custom-effort-prefixed", model="custom:inkling-2-mini")
+        self.assertEqual(result["request"]["reasoning_effort"], "high")
+        self.assertEqual(result["request"]["model"], "custom:inkling-2-mini")
+
+    def test_effort_resolves_for_an_alias_prefixed_unchanged_request(self):
+        result = self.turn(session="custom-effort-alias", model="omlx:inkling-2-mini")
+        self.assertEqual(result["request"]["reasoning_effort"], "high")
+        self.assertEqual(result["request"]["model"], "omlx:inkling-2-mini")
+
+    def test_unsupported_level_with_prefixed_request_is_left_alone(self):
+        for session, model in (("custom-effort-unsupported-prefixed", "custom:inkling-2-mini"),
+                               ("custom-effort-unsupported-alias", "omlx:inkling-2-mini")):
+            with mock.patch.object(plugin.route, "load_config",
+                                   side_effect=self._unsupported_config()):
+                result = self.turn(session=session, model=model)
+            self.assertIsNone(result, f"{model}: no level should apply for an unsupported capability")
+
+    def test_explicit_user_effort_is_left_untouched(self):
+        plugin._on_pre_llm_call(session_id="custom-effort-explicit", turn_id="t1", user_message=HARD)
+        result = plugin._on_llm_request(
+            request={"messages": [{"role": "user", "content": HARD}], "model": "inkling-2-mini",
+                     "reasoning_effort": "low"},
+            session_id="custom-effort-explicit", turn_id="t1", model="inkling-2-mini", provider="custom")
+        self.assertIsNone(result)
+        self.assertNotIn("effort", plugin._TURNS["custom-effort-explicit"])
+
 
 class MergedRequestTests(unittest.TestCase):
     """One request for both decisions, and the three ways it can go.

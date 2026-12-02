@@ -479,6 +479,23 @@ def _catalog_provider(provider: str) -> str:
     return catalog.HERMES_ALIASES.get(provider, provider)
 
 
+def _effort_model_key(effective: Any, provider: str) -> str:
+    """Build the effort capability-map key for an outgoing model.
+
+    Only a recognized provider prefix is stripped, mirroring the routing path: a bare
+    model, a custom-prefixed model ("custom:<model>") and an already alias-prefixed
+    one ("omlx:<model>") all name the same endpoint model. Anything that is not a
+    recognized prefix — meaningful model colons such as Ollama tags — is preserved.
+    """
+    catalog_provider = _catalog_provider(provider)
+    bare = effective if isinstance(effective, str) else ""
+    for prefix in (f"{catalog_provider}:", f"{provider}:" if provider else ""):
+        if prefix and bare.startswith(prefix):
+            bare = bare[len(prefix):]
+            break
+    return f"{catalog_provider}:{bare}"
+
+
 def _on_llm_request(request: Optional[Dict[str, Any]] = None, session_id: str = "", turn_id: Any = None,
                     model: str = "", provider: str = "", base_url: str = "", **_: Any) -> Any:
     mode = _setting("routing", "off")
@@ -626,7 +643,7 @@ def _on_llm_request(request: Optional[Dict[str, Any]] = None, session_id: str = 
     # Off by default; `jevkit/effort.py` returns None whenever the table is not configured
     # or the answer is not there, and None leaves the request alone.
     effort_level = None
-    model_key = f"{_catalog_provider(provider)}:{effective}"
+    model_key = _effort_model_key(effective, provider)
     # Shadow is observation only. Explicit user effort, including a provider-specific
     # reasoning object, always wins. An exact provider:model capability declaration is
     # required: neither an arbitrary model nor a custom relay can be assumed to accept it.
