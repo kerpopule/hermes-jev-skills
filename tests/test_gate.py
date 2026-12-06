@@ -50,8 +50,11 @@ class WorkdirKind(unittest.TestCase):
     def test_kinds(self):
         from unittest import mock
 
-        # A temp folder is itself "scratch" on every OS, which would win over the repo below.
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate, "_SCRATCH", ()):
+        # A temp folder is itself "scratch" on every OS, and it can sit under a
+        # system prefix when TMPDIR points below /root. Both facts would win
+        # over the home built inside it, so the fixture isolates both tables.
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gate, "_SCRATCH", ()), \
+                mock.patch.object(gate, "_SYSTEM", ()):
             home = Path(tmp) / "home"
             repo = home / "code" / "project"
             (repo / ".git").mkdir(parents=True)
