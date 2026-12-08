@@ -235,6 +235,11 @@ The two-model split (a fast text model plans, Jev grounds every on-screen target
 
 `jevkit.local_goal` builds whole prevalidated action ids for a caller-owned local loop; it does not launch apps or replace the normal Co-Agent path. See the [local goal contract](https://github.com/kerpopule/hermes-jev-skills/blob/main/docs/local-goal.md) for the API, measured synthetic-browser results and remaining gates. Use only on explicitly authorized non-sensitive screens with exact target scope, freshness checks, action/deadline budgets and independent actual-effect verification. Its candidate descriptions include supplied non-sensitive bound text values, unlike this skill's label-only desktop path; sensitive/contact-shaped inputs and unknown/protected bound-field types are refused. No confidence floor is lowered, and neither a model DONE choice nor visible done text alone proves the requested outcome. Native and end-to-end qualification are separate from warm headless-engine timing.
 
+To qualify the runner against an alternative GUI path (native computer-use tool, Co-Agent,
+a driver upgrade), follow `references/benchmarking.md` — same goal both arms, reset between
+arms, and score the end state by OCR/pixels independently of the runner's own
+`verified` flag.
+
 ## Experimental image option
 
 For an explicitly authorized synthetic-screen evaluation, see `scripts/benchmark_image_actions.py` and `docs/image-action-demo.md`. Feed a bounded screenshot plus a caller-built action table to `client.ask(..., assets=...)`; Jev picks an ID, never executable coordinates, text or commands. Reobserve before acting and verify the actual effect. Do not turn the shadow-only cloud feature into an unconditional desktop controller. Keep the ordinary element route, stop on uncertainty, and measure any fallback cost rather than lowering a confidence floor. Screenshot forwarding needs permission for those exact images; a working image API is not permission to send private screens. The demo's typing gate covers empty synthetic fields, not reliable replacement of existing text.
@@ -247,6 +252,22 @@ paths against, and which older skills are retired — belongs to the fleet, not 
 repo. On a managed fleet, read the fleet's `shared/rules/jev-computer-use-fleet.md` (Hermes:
 `~/.hermes/shared/rules/`) before the first GUI action, and resolve `$HOME`-relative paths
 against that fleet's machine map.
+
+## cua-driver 0.73+ compatibility (fixed 2026-12-07, live-tested)
+
+- **`mcp` flag removed**: spawn `[binary, "mcp"]` only — `--no-daemon-relaunch` is rejected by 0.73 and the process exits before the handshake, which reads as "did not answer".
+- **`get_window_state` no longer returns an `elements` array**: structuredContent carries `tree_markdown` + `snapshot_id` instead. Parse rows `- [N] ADRole (Label) [actions=[...]]`; element_token = `<snapshot_id>:N`. Labels on 0.73 live in the parenthesized description (`AXButton (Add Bookmark)`), not a trailing quoted string.
+- **Frame-less rows**: markdown rows carry no `frame`, so element_rows' size/visibility filters must not skip them — clicks address by element_token, not coordinates.
+- **Session ownership**: a session label is bound to one transport (cli vs MCP). "session_owned_by_other_transport" means: use a new label or the same connection; read+click must share one session for tokens to stay valid.
+- **Verification on untitled windows**: System Settings reports `window_title: ""`, so title-based verify fails by design; markdown rows on 0.73 don't carry `(selected` markers, so selected-row proof needs `query:` reads. Cross-check with a screenshot when AX gives no title.
+
+## Safari / browser fields (fixed 2026-12-07, live-tested)
+
+- **`type_text` appends**: cua-driver types into the field's existing value, so an address bar with `example.org` + a second type = `example.orgexample.org` → "Failed to open page". Always press `cmd+a` on the field first, and skip the type entirely when the field already holds EXACTLY the target text (partial match must still replace).
+- **Submitting needs its own candidate**: Jev had no way to press Return, so it re-typed the field and stalled. `submit` (Return to the focused field) is now a STANDARD_ACTION, brightened when the previous step typed a field.
+- **Navigation settle**: after submit, the AX tree briefly still shows the old page. Wait for the window title to change (bounded ~3s) before the next observation, or the stall detector kills the run.
+- **Address-bar field value** appears in the AX label as `= "value" (smart search field)` — parse it for the exact-match check above.
+- For Chrome/Edge/Brave, cua-driver has a dedicated browser route (`browser_prepare` + `browser_click`/`browser_type`) — prefer it over the AX route there; Safari (no CDP) stays on the AX route described here.
 
 ## Retired schema — do not reuse it
 

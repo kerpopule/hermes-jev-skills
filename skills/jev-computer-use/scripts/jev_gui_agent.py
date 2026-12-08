@@ -150,6 +150,7 @@ STANDARD_ACTIONS = (
     ("scroll-down", "Scroll the page down to reveal more elements."),
     ("scroll-up", "Scroll the page up."),
     ("wait", "Wait one second for the page to finish changing."),
+    ("submit", "Press Return in the field that was just typed into, to submit it (address bar, search box, single-field form)."),
     ("reobserve", "Take a fresh observation without changing anything."),
     ("done", "The goal is fully achieved and independently verified."),
     ("abstain", "Stop and ask the person for help."),
@@ -173,8 +174,11 @@ class Driver:
         # main(): a traceback and exit code 1, where the docstring promises "2 refused to
         # start". A caller that branches on the exit code read a missing install as a crash.
         try:
+            # cua-driver >= 0.73 removed `--no-daemon-relaunch`; the daemon now owns
+            # sessions and `mcp` refuses unknown options by exiting at once, which the
+            # handshake check reads as "did not answer". Pass no flag on new builds.
             self.proc = subprocess.Popen(
-                [binary, "mcp", "--no-daemon-relaunch"],
+                [binary, "mcp"],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, bufsize=1,
             )
@@ -255,6 +259,19 @@ def observe(driver: Driver, pid: int, window_id: int, session: str) -> dict:
     structured = result.get("structuredContent")
     if isinstance(structured, dict) and structured.get("elements") is not None:
         return structured
+    # cua-driver >= 0.73 answers with tree_markdown and NO elements array, so the
+    # structured path above returned a dict without "elements" and every run reported
+    # "no interactive elements observed" on a window full of labelled controls. The
+    # markdown rows carry the same facts (`[N] AXButton "Label" [actions=[...]]`);
+    # parse them into the element shape the rest of this script expects.
+    if isinstance(structured, dict) and structured.get("tree_markdown"):
+        parsed = _parse_tree_markdown(structured.get("tree_markdown") or "")
+        if parsed:
+            snapshot = structured.get("snapshot_id")
+            for row in parsed:
+                row["element_token"] = f"{snapshot}:{row['element_index']}"
+            structured["elements"] = parsed
+            return structured
     # cua-driver 0.23.x answers with content[0].text (a JSON string) and no
     # structuredContent, so reading only the structured side returned {} and every
     # run reported "no interactive elements observed".
@@ -267,6 +284,57 @@ def observe(driver: Driver, pid: int, window_id: int, session: str) -> dict:
             if isinstance(parsed, dict):
                 return parsed
     return {}
+
+
+def _parse_tree_markdown(tree: str) -> list[dict]:
+    """Rows of cua-driver 0.73's tree_markdown into the `elements` shape.
+
+    Format (one row per line, indentation shows depth):
+        `- [7] AXButton (Add Bookmark) [actions=[press,cancel]]`
+        `- [3] AXSearchField (settable) "Value"`
+    The element_token is `<snapshot_id>:N`, so the snapshot id is taken from the
+    caller (`structured["snapshot_id"]`) and only the index is parsed here.
+    """
+    import re as _re
+    rows: list[dict] = []
+    parents: dict[int, int | None] = {}
+    last_index_at_depth: dict[int, int | None] = {}
+    for line in tree.splitlines():
+        m = _re.match(r"^(\s*)- \[(\d+)\] (\S+)(.*)$", line)
+        if not m:
+            continue
+        indent, index, role, rest = m.group(1), int(m.group(2)), m.group(3).strip(), m.group(4)
+        # The label is the parenthesized description when present (0.73 writes
+        # `AXButton (Add Bookmark)`), otherwise a bare quoted string.
+        label = ""
+        lm = _re.match(r"\(([^)]*)\)", rest.strip())
+        if lm:
+            label = lm.group(1).strip()
+            rest = rest.strip()[rest.strip().find(")") + 1:]
+        rest = rest.strip()
+        if not label and rest.startswith('"'):
+            label = rest.strip('"')
+        # Attribute chunks (id=..., actions=[...], help=...) are metadata, not label.
+        rest = _re.sub(r"\s*\[[a-z_]+=[^\]]*\]\s*$", "", rest).strip()
+        if not label:
+            label = rest
+        role = role.strip()
+        depth = len(indent) // 2
+        parents[index] = last_index_at_depth.get(depth - 1)
+        last_index_at_depth[depth] = index
+        rows.append({
+            "element_index": index,
+            "element_token": None,        # filled by the caller with snapshot_id
+            "role": role,
+            "label": label,
+            "value": "",
+            "actions": ["AXPress"] if "press" in line else [],
+            "parent_index": parents[index],
+            "frame": None,                # markdown rows carry no frame
+            "selected": "(selected" in line,
+            "enabled": "(disabled" not in line,
+        })
+    return rows
 
 
 def with_session(args: dict, session: str) -> dict:
@@ -394,10 +462,13 @@ def element_rows(state: dict, max_regions: int, tokens: list[str] | None = None)
         frame = el.get("frame") or {}
         x, y = float(frame.get("x", 0)), float(frame.get("y", 0))
         w, h = float(frame.get("w", 0)), float(frame.get("h", 0))
-        if w < 8 or h < 8:
-            continue
-        if bw and bh and not (bx <= x <= bx + bw and by <= y <= by + bh):
-            continue
+        # Markdown-parsed rows (cua-driver >= 0.73) carry no frame: the token is the
+        # address, so size/visibility filters do not apply. Clicks go by element_token.
+        if frame:
+            if w < 8 or h < 8:
+                continue
+            if bw and bh and not (bx <= x <= bx + bw and by <= y <= by + bh):
+                continue
         key = (label[:60], int(x), int(y))
         if key in seen:
             continue
@@ -453,7 +524,8 @@ def _stable_id(kind: str, label: str, used: set[str]) -> str:
     return cid
 
 
-def build_table(rows: list[dict], below: list[str] | None = None) -> tuple[list[dict], list[dict]]:
+def build_table(rows: list[dict], below: list[str] | None = None,
+                typed_ready: str = "") -> tuple[list[dict], list[dict]]:
     regions: list[dict] = []
     candidates: list[dict] = []
     used: set[str] = set()
@@ -482,6 +554,9 @@ def build_table(rows: list[dict], below: list[str] | None = None) -> tuple[list[
         if extra == "scroll-down" and below:
             names = ", ".join(f'"{single_line(b, 30)}"' for b in below)
             desc = f"Scroll down: {names} exists further down this list but is not visible yet."
+        if extra == "submit" and typed_ready:
+            desc = ("The text field was just filled and ready: press Return in it now "
+                    "to submit and load the page. This is the missing step.")
         candidates.append({"id": extra, "description": desc})
     return regions, candidates
 
@@ -557,6 +632,22 @@ def execute(driver: Driver, pid: int, window_id: int, session: str,
         for r in rows:
             if r["token"] == token:
                 text = literal or text_helper(goal, r["label"], values)
+                # Safari/live-found: cua-driver's type_text APPENDS to whatever the
+                # field already holds, so a second Jev decision to type the same field
+                # produced "example.orgexample.org" and a Failed-to-open-page. Only an
+                # EXACT match means the field is ready; a partial match ("example.org"
+                # inside "example.orgexample.org") must be replaced, not trusted, or
+                # the runner submits a doubled URL forever.
+                value = (r.get("label") or "")
+                if " = " in value[:3] or value.startswith("="):
+                    value = value.split("=", 1)[-1].split(" (smart")[0].strip(' "')
+                if text and text.casefold() == value.casefold():
+                    return "type", "field already holds exactly this text; not retyping"
+                res = driver.tool("press_key", with_session({
+                    "pid": pid, "window_id": window_id,
+                    "element_token": token, "key": "cmd+a",
+                    "delivery_mode": "foreground",
+                }, session))
                 res = driver.tool("type_text", with_session({
                     "pid": pid, "window_id": window_id,
                     "element_token": token, "text": text,
@@ -570,6 +661,16 @@ def execute(driver: Driver, pid: int, window_id: int, session: str,
             "direction": action.split("-", 1)[1], "amount": 6,
         }, session))
         return "scroll", json.dumps(_brief(res))
+    if action == "submit":
+        # Safari/live-found: typing into the address bar or a search box does nothing
+        # without Return, and Jev had no candidate that could press it, so the loop
+        # re-typed the field twice and stalled. The key goes to the focused element,
+        # which is the field the previous type_text step landed on.
+        res = driver.tool("press_key", with_session({
+            "pid": pid, "window_id": window_id, "key": "return",
+            "delivery_mode": "background",
+        }, session))
+        return "submit", json.dumps(_brief(res))
     if action == "wait":
         time.sleep(1.0)
         return "wait", "slept 1s"
@@ -687,6 +788,7 @@ def run_goal(driver: Driver, pid: int, window_id: int, session: str, goal: str, 
     stalled = 0
     last_digest: str | None = None
     last_mutation: tuple[str, str] | None = None
+    last_typed = ""
     unchanged_mutations = 0
     for step in range(first_step, first_step + budget):
         state = observe(driver, pid, window_id, session)
@@ -722,7 +824,8 @@ def run_goal(driver: Driver, pid: int, window_id: int, session: str, goal: str, 
                 out["ended"] = "stalled_action"
                 break
         last_digest = digest
-        regions, candidates = build_table(rows, offscreen_matches(state, tokens))
+        regions, candidates = build_table(rows, offscreen_matches(state, tokens),
+                                          typed_ready=last_typed)
         request = {
             "schema": "jev.action_choice_request_v1",
             "goal": goal,
@@ -765,7 +868,11 @@ def run_goal(driver: Driver, pid: int, window_id: int, session: str, goal: str, 
             break
         t1 = time.time()
         op, detail = execute(driver, pid, window_id, session, action, rows, goal, values, literal)
-        if op in ("click", "type", "scroll") and _landed(detail):
+        if op == "type" and detail.startswith("'"):
+            last_typed = detail.split("'")[1]
+        elif op == "submit":
+            last_typed = ""
+        if op in ("click", "type", "scroll", "submit") and _landed(detail):
             last_mutation = (action, digest)
             # A different action is an actual attempt to recover, not repetition.
             if not history or action != history[-1].get("selected_id"):
@@ -787,6 +894,22 @@ def run_goal(driver: Driver, pid: int, window_id: int, session: str, goal: str, 
                         "outcome": f"{op} {what} - {single_line(detail, 60)}"})
         if op == "no-op":
             time.sleep(0.3)
+        if op == "submit":
+            # A submitted address bar / search box starts a navigation. The tree read
+            # right after Return often still shows the OLD page (or a half-built AX
+            # tree), so a bounded settle wait lets the new title appear before the
+            # next observation's digest comparison calls it "unchanged".
+            settled = ""
+            for _ in range(4):
+                time.sleep(0.8)
+                after = observe(driver, pid, window_id, session)
+                settled = after.get("window_title", "")
+                if settled and settled != out.get("title", ""):
+                    break
+            if settled:
+                print(f"  step {step}: page settled on title {settled!r}")
+                out["title"] = settled
+                last_digest = None  # force the stall detector to restart from the new page
         if until_op and op == until_op and _landed(detail):
             # Cua's `effect: unverifiable` means an event was posted, not that the
             # application accepted it. In a plan, the next step depends on this one.

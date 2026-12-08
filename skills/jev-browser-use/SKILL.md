@@ -20,6 +20,8 @@ Jev never writes selectors, code or coordinates. It picks one operation and one 
 Same loop as `jev-computer-use`, with page elements as regions:
 
 1. **Observe.** Read the page as an element list (accessibility tree, `read_page`, a snapshot). Keep role and a short label per element; leave page text out.
+
+   Buttons with empty `innerText`/`href` (icon or JS-rendered) are still visible to the accessibility tree: resolve them via `cdp('Accessibility.getFullAXTree')` filtered by label, then click with a JS match on `textContent`/`aria-label` (`js("(()=>{const b=[...document.querySelectorAll('button')].find(x=>/LABEL/i.test(x.textContent||x.getAttribute('aria-label')||'')); b.click()})()")`) — because element queries see nothing while the AX tree does, and box-model coordinate clicks are more fragile than a direct DOM click.
 2. **Build the table.** One row per action you would be willing to take now: `click-r12`, `type-email-r7`, `scroll-down`, `back`, plus the mandatory `reobserve` and `abstain`. Text to type is decided by you and lives in your row, not in the request.
 3. **Ask:** `jev choose < request.json` (Hermes: `jev_choose_action`). Schema `jev.action_choice_request_v1`; see `jev-computer-use` for the shape.
 4. **Do that one action, observe again, verify.** Never retry a browser mutation blindly: look first.
@@ -82,6 +84,9 @@ So a good goal has three parts:
 - **Use a browser you own.** Launch a separate profile for automation. Do not turn on remote debugging in the person's everyday browser, and never close tabs you did not open.
 - **A fleet may make one path mandatory.** Check the fleet's `shared/rules/jev-computer-use-fleet.md` (Hermes: `~/.hermes/shared/rules/`) before the first navigation. Where that note names Jev Ultrafast as the required default, use it, and reserve path A for the documented gaps above. Jev chooses every step in both paths — never bypass it.
 - **Sending, publishing, buying, deleting and account changes still need the person's explicit yes.**
+- **Never guess personal data (email, phone, address) a form asks for.** Ask the person for the value — and when they may want a privacy alias (Apple Hide My Email and similar), give them the page URL so they can create the alias themselves; a wrong or invented address on a waitlist or signup is an unrecoverable external write.
+- **Give the person the post-redirect URL, not the one you searched for.** Marketing links frequently redirect (an advertised `example-vendor.com/offer` landing on `example.com/offer`); a URL the person opens out-of-band must match what you actually drove, or they may create the alias or account against the wrong origin. Read it from `page_info()` after navigation, never from the search result or the link you typed.
+- **After a turn gap, re-check the tab before filling.** A tab left open across a user reply (a clarify timeout, an overnight answer) can come back blank even though the browser workspace persists. Call `page_info()` first; if the URL is gone, re-navigate from the known URL and redo the selection steps (e.g. re-click the platform button) instead of hunting for inputs that no longer exist.
 
 ## Managed fleets
 
