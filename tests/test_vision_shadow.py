@@ -258,11 +258,19 @@ class Shadow(Base):
         self.assertEqual((self.rows()[0]["status"], self.rows()[0]["reason"]), ("skipped", "open_question"))
 
     def test_a_changed_image_is_skipped(self):
-        self.call()
+        # Capture the payload synchronously, then swap the image and run the job in-thread, so the
+        # stat check is deterministic instead of racing the shadow worker.
+        captured = {}
+
+        def capture(job, payload, queued):
+            captured["payload"], captured["queued"] = payload, queued
+
+        with mock.patch.object(self.plugin._VISION_Q, "submit", capture):
+            self.call()
         self.image.write_bytes(PNG + b"changed")
-        self.settle()
-        self.assertEqual(self.rows()[0]["reason"], "image_changed")
+        self.plugin._vision_job(captured["payload"], captured["queued"])
         self.assertEqual(self.calls, [])
+        self.assertEqual(self.rows()[0]["reason"], "image_changed")
 
     def test_unreadable_images_are_skipped(self):
         self.call(image="https://example.com/a.png")
