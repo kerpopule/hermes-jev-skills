@@ -6,6 +6,7 @@
 
 
 
+
 - Add explicit opt-in RightNow public `/v1/decisions` evaluation adapters, bounded local image/audio/PDF/video preparation, 13-family synthetic controls, matched benchmarking and offline scorecards. Add provider-evaluation, multimodal-triage and portfolio-optimization skills. Preserve existing Jev provider/tool/hook defaults. Retain nested-negation failures: direct wording improved both providers on this tiny corpus; no production superiority, calibrated thresholds or automatic migration is claimed.
 
 - Extend the same 1.5-second pre-call deadline across settings, feedback reads and optional logging/feedback writes, not just selection. A timely suggestion can survive slow optional bookkeeping. Late bookkeeping cannot replace a newer turn's pending suggestion, including reused turn IDs, and a load arriving before disk commit is retained. Native held-I/O regressions reproduce the old surrounding-I/O timeout hole; fresh-process qualification is not live gateway adoption or endurance proof.
@@ -62,6 +63,11 @@ Development candidate; no release tag, public-main merge or policy-mode promotio
   the path boundary so any caller is safe, the pending marker records the cleaned lane, and reading
   the previous capsule falls back to the pre-encoding filename on POSIX so an upgrade does not break
   the chain. `hermes-handoff` `plugin.yaml` 0.4.2.
+
+
+- Bound Pomerado artifact inspection by total directory entries, including empty directories; preserve default-off and explicit host-code acknowledgement. Refresh PR against current main without changing runtime defaults.
+
+- Add an optional Pomerado saved-integration companion. Default-off, explicit host-code acknowledgement, source fingerprint checks, no inherited model keys, no minting or browser attachment. Pilot accepts declared reads without sign-in; metadata and environment filtering are not a sandbox. Existing Jev and browser defaults remain unchanged.
 
 
 ## 0.25.3 (2026-11-12)
