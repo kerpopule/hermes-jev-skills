@@ -3,6 +3,7 @@
 ## Unreleased
 
 
+
 - Add explicit opt-in RightNow public `/v1/decisions` evaluation adapters, bounded local image/audio/PDF/video preparation, 13-family synthetic controls, matched benchmarking and offline scorecards. Add provider-evaluation, multimodal-triage and portfolio-optimization skills. Preserve existing Jev provider/tool/hook defaults. Retain nested-negation failures: direct wording improved both providers on this tiny corpus; no production superiority, calibrated thresholds or automatic migration is claimed.
 
 - Extend the same 1.5-second pre-call deadline across settings, feedback reads and optional logging/feedback writes, not just selection. A timely suggestion can survive slow optional bookkeeping. Late bookkeeping cannot replace a newer turn's pending suggestion, including reused turn IDs, and a load arriving before disk commit is retained. Native held-I/O regressions reproduce the old surrounding-I/O timeout hole; fresh-process qualification is not live gateway adoption or endurance proof.
@@ -41,6 +42,9 @@ Development candidate; no release tag, public-main merge or policy-mode promotio
   budget with `JEV_LOCAL_TIMEOUT_SECONDS`, capped at 300 seconds. Hosted
   endpoint budgets remain unchanged.
 - Fix effort routing silently doing nothing for custom endpoints. A custom Hermes endpoint is not a models.dev provider, so the effort capability map was keyed on a never-matching `custom:<model>` entry; every exact-model capability lookup missed and no level — including `high` — could ever be applied. The effort path now resolves the same `provider_aliases.custom` declaration the routing path already honoured (`<alias>:<model>`), falling back to the raw provider when no alias is declared. Only a recognized provider prefix is stripped when building the capability key, so unchanged requests carrying `custom:<model>` or `<alias>:<model>` resolve identically to the bare spelling while meaningful model colons (Ollama tags) are preserved. Thanks @phaze9.
+
+
+- Clarify the Claude installer docstring so Hermes doesn't mistake a path placeholder for shell redirection.
 
 
 ## 0.25.3 (2026-11-12)
