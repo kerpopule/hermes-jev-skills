@@ -806,16 +806,22 @@ def _checked_assets(assets: Optional[Mapping[str, Mapping[str, Any]]], state: An
 
 
 def verify_key(api_key: str, timeout: float = 10.0, provider: str = "typesafe") -> bool:
-    """One tiny synthetic call. True means the key is accepted by that provider."""
+    """Compatibility wrapper for callers that only need a boolean."""
+    return key_check_error(api_key, timeout, provider) is None
+
+
+def key_check_error(api_key: str, timeout: float = 10.0, provider: str = "typesafe") -> Optional[str]:
+    """Return None on success, otherwise a fixed category. Never return response text."""
     if provider == "typesafe" and os.environ.get("TYPESAFE_BASE_URL", "").strip().rstrip("/") not in ("", "https://api.typesafe.ai"):
-        return False  # a compatible server cannot authenticate a TypeSafe credential
+        return "invalid_endpoint"  # never forward a hosted key to a custom server
     try:
         ask("The build finished and all tests passed.",
             {"ok": noul("The text reports a successful outcome")},
             api_key=api_key, provider=provider, timeout=timeout)
-        return True
-    except JevError:
-        return False
+        return None
+    except JevError as exc:
+        return exc.code if exc.code in {"auth_failed", "credits_exhausted", "network", "timeout",
+                                        "rate_limited", "overloaded", "invalid_endpoint"} else "unverified"
 
 
 def batches(items: Sequence[Any], size: int) -> List[Sequence[Any]]:

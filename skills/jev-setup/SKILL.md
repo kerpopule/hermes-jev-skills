@@ -53,9 +53,13 @@ If a paid batch received validated `client.ask` answers but offline `decide.resc
    ```
 
    It opens a page in the browser on the computer you are running on and prints one JSON line on stderr with a `url`. The URL holds no secret.
-3. Tell the person, in one sentence, to paste their TypeSafe key into the page that just opened. If `browser_opened` is false, or they are talking to you from another device (Telegram, phone), send them the `url` and tell them it only opens **on the computer the agent runs on**. If they have no key yet, they create one at https://console.typesafe.ai/settings/keys.
-4. Wait for the command to finish. It prints `{"status": "stored", "verified": true, ...}` when the key was saved and the provider accepted it. `rejected` means the key was wrong: run it again. `timed_out` means nobody used the page within ten minutes.
+3. Tell the person, in one sentence, to paste the selected provider’s key into the page that just opened. If `browser_opened` is false, or they are talking to you from another device (Telegram, phone), send them the `url` and tell them it only opens **on the computer the agent runs on**. If they have no key yet, they create one at https://console.typesafe.ai/settings/keys.
+4. Wait for the command to finish. It prints `{"status": "stored", "verified": true, ...}` when the key was saved and the provider accepted it. `rejected` means nothing was saved. Read `reason`: distinguish account permissions from credits, throttling, outages and timeouts. Do not ask for a replacement key on a network failure. `timed_out` means nobody used the page within ten minutes.
 5. Run `jev doctor` once more and report the result in a sentence.
+
+## Check a responding endpoint
+
+If the endpoint responds but decisions look wrong and live calls are authorized, run `jev canary` once. It sends only a fixed synthetic build report. Exit 1 indicates weak or contradictory decisions, not bad credentials. Exit 2 reports a request failure. A pass is not a routing benchmark.
 
 ## When there is no browser
 

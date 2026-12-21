@@ -104,8 +104,7 @@ def _clean(key: str) -> str:
     # PERCENT-ENCODED rather than substituted with '_': ':' is the STRUCTURAL separator, so mapping
     # it to '_' would make lane "telegram:a_b" (chat "a_b") and "telegram:a:b" (chat "a", thread
     # "b") the SAME key — the collision this function promises never to allow, and the one that
-    # hands one conversation's capsule to another. '%' cannot appear in ``safe`` here (the
-    # substitution above maps it to '_'), so "%3A" is unambiguous.
+    # hands one conversation's capsule to another. Reserve %3A for separators.
     #
     # Applied on EVERY platform rather than behind ``os.name == "nt"``: CI is Linux and macOS, where
     # ':' is a legal filename character, so a platform-gated fix could never be tested there. Writer
@@ -231,6 +230,20 @@ def confidential_here() -> bool:
         return (home() / "handoffs" / CONFIDENTIAL_MARKER).exists()
     except OSError:
         return False
+
+
+def _existing_capsule(lane: str) -> Path:
+    current = capsule_path(lane)
+    if os.name == "nt" or current.exists():
+        return current
+    # Normal callers already supply the encoded key. Only restore structural
+    # separators, never decode arbitrary path bytes or interpolate raw input.
+    old = _clean(lane).replace("%3A", ":")
+    if ":" in old and re.fullmatch(r"[A-Za-z0-9._:-]+", old):
+        legacy = handoff_dir() / f"handoff-{old}.md"
+        if not legacy.is_symlink() and legacy.is_file():
+            return legacy
+    return current
 
 
 def capsule_path(lane: str) -> Path:
@@ -410,15 +423,7 @@ def build(
         body = _plain(messages, budget)
 
     previous = ""
-    existing = capsule_path(lane)
-    if not existing.exists() and _clean(lane) != lane and os.name != "nt":
-        # The lane key gained percent-encoding, so a capsule written by an older build sits at the
-        # unencoded name. Capsules are never pruned and are read back as "previous" context, so
-        # without this fallback one upgrade silently breaks the chain instead of costing "at most
-        # one handoff".
-        legacy = handoff_dir() / f"handoff-{lane}.md"
-        if legacy.exists():
-            existing = legacy
+    existing = _existing_capsule(lane)
     if existing.exists():
         try:
             previous = existing.read_text(encoding="utf-8")
@@ -583,7 +588,12 @@ def take_pending(lane: str, *, max_age_s: float = 36 * 3600, current_session: st
     there would feed a conversation its own summary and leave nothing for the fresh
     session the person opens next.
     """
+    capsule = _existing_capsule(lane)
     marker = pending_path(lane)
+    if capsule != capsule_path(lane):
+        marker = capsule.with_name("pending-" + capsule.stem[len("handoff-"):] + ".json")
+        if marker.is_symlink():
+            return None
     if not marker.exists():
         return None
     try:
@@ -595,7 +605,7 @@ def take_pending(lane: str, *, max_age_s: float = 36 * 3600, current_session: st
         if time.time() - float(info.get("at") or 0) > max_age_s:
             marker.unlink(missing_ok=True)
             return None
-        text = capsule_path(lane).read_text(encoding="utf-8")
+        text = capsule.read_text(encoding="utf-8")
     except (OSError, ValueError):
         marker.unlink(missing_ok=True)
         return None

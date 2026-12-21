@@ -1,10 +1,23 @@
 # Hermes Jev Skills
 
-**Give your agent a fast, cheap second brain for the small decisions.**
+**Let Jev pick the next step. Keep your main model for the writing.**
 
-Your agent burns frontier-model tokens on things that are not thinking: which model should answer this turn, which of 377 skills to load, which retrieved passages matter, which turns survive a summary, which button comes next. Those are decisions, not prose. Hand them to something that costs a fraction of a cent and answers in about 0.4 seconds, and let the expensive model do the writing.
+[![Tests](https://github.com/kerpopule/hermes-jev-skills/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/kerpopule/hermes-jev-skills/actions/workflows/test.yml)
+[Install](#try-it-in-two-commands) · [Community projects](docs/ecosystem-guide.md) · [Privacy](#what-leaves-your-machine) · [Changelog](CHANGELOG.md)
 
-That is what [Jev](https://docs.typesafe.ai) is. It is TypeSafe's decision model. **It never writes text.** You give it a state and typed questions (pick one, score this, yes or no) and it answers with a calibrated confidence. This repo wires that into an agent's day.
+Which model should take this request? Which search results are worth opening? Should the agent click a button or ask for help? [TypeSafe Jev](https://docs.typesafe.ai) answers typed questions with scores. Your code supplies the choices, validates the answer and owns the fallback. Hermes gets a plugin; Claude Code and Codex can use the skills and CLI.
+
+### Try a decision without a key
+
+```sh
+git clone https://github.com/kerpopule/hermes-jev-skills.git
+cd hermes-jev-skills
+python3 -m scripts.offline_workflow_demo
+```
+
+Look for `editorial` on the first decision and `product` on the second. The first clears the confidence threshold. The second is uncertain, so the workflow keeps its default. This uses canned responses, not live inference. No install or network access after cloning.
+
+**Already connected?** Run `jev canary` to check that the endpoint can tell a passing build from a failed one. It sends one fixed synthetic example, not your files. [Read the scores and exit codes](docs/ecosystem-guide.md#check-an-endpoint).
 
 ![The model routing dashboard: the Jev on/shadow/off switch, the routing pools grid, and live decisions as they happen](docs/images/model-routing-dashboard.png)
 

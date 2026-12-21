@@ -1061,6 +1061,16 @@ class LaneKeyIsAFilenameTests(unittest.TestCase):
         self.addCleanup(env.stop)
         self.handoff = load_handoff("handoff_lane_under_test")
 
+    def test_old_pending_survives_upgrade_once(self):
+        ho = self.handoff
+        root = ho.handoff_dir()
+        lane = ho.lane_key({"platform": "telegram", "chat_id": "123"})
+        name = lane if os.name == "nt" else "telegram:123"
+        (root / f"handoff-{name}.md").write_text("old context", encoding="utf-8")
+        (root / f"pending-{name}.json").write_text(json.dumps({"at": time.time()}), encoding="utf-8")
+        self.assertEqual(ho.take_pending(lane), "old context")
+        self.assertIsNone(ho.take_pending(lane))
+
     def test_lane_key_carries_no_filesystem_illegal_character(self) -> None:
         lane = self.handoff.lane_key(
             {"platform": "telegram", "chat_id": "5243073207", "thread_id": ""})

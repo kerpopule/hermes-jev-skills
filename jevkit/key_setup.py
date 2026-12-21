@@ -72,9 +72,19 @@ def _render(body: str) -> bytes:
 def _finish(key: str, verify: bool, hermes: bool, hermes_home: Optional[Path],
             provider: str = "typesafe") -> Dict[str, Any]:
     label = PROVIDER_PAGES.get(provider, PROVIDER_PAGES["typesafe"])[0]
-    verified: Optional[bool] = client.verify_key(key, provider=provider) if verify else None
-    if verified is False:
-        return {"status": "rejected", "reason": f"{label} did not accept that key"}
+    error = client.key_check_error(key, provider=provider) if verify else None
+    if error:
+        reason = {
+            "auth_failed": "authentication failed; check the key and account permissions",
+            "credits_exhausted": "account has insufficient credits; check the balance",
+            "network": "network unavailable; check the connection and retry",
+            "timeout": "verification timed out; retry later",
+            "rate_limited": "rate limit reached; retry later",
+            "overloaded": "service busy; retry later",
+            "invalid_endpoint": "use the official endpoint to verify a hosted key",
+        }.get(error, "could not verify the key; check provider availability")
+        return {"status": "rejected", "reason": f"{label}: {reason}"}
+    verified: Optional[bool] = True if verify else None
     result = keystore.store(key, hermes=hermes, hermes_home=hermes_home, provider=provider)
     result.update({"status": "stored", "verified": verified})
     return result
@@ -178,7 +188,7 @@ def run_browser(
             opened = False
     # The URL holds no secret; it is safe for an agent to relay to its person.
     print(json.dumps({"status": "waiting", "url": url, "browser_opened": opened,
-                      "say": "Open this page on the computer running your agent and paste your TypeSafe key there."}),
+                      "say": f"Open this page on the computer running your agent and paste your {label} key there."}),
           file=sys.stderr, flush=True)
     finished = done.wait(timeout)
     time.sleep(0.3)  # let the success page flush before the listener goes away
