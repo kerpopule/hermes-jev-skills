@@ -59,6 +59,8 @@ If a paid batch received validated `client.ask` answers but offline `decide.resc
 
 ## Check a responding endpoint
 
+For a stronger check, `jev canary --paired` sends four questions in one synthetic request. Alpha must pass and Beta must fail despite conflicting earlier results. High scores must reach 0.8 and low scores must not exceed 0.2. Use `jev doctor --offline` first to confirm the intended endpoint. For an alternative backend, require the same wire protocol, then evaluate its own thresholds on held-out tasks before enabling actions. A successful canary is not that evaluation.
+
 If the endpoint responds but decisions look wrong and live calls are authorized, run `jev canary` once. It sends only a fixed synthetic build report. Exit 1 indicates weak or contradictory decisions, not bad credentials. Exit 2 reports a request failure. A pass is not a routing benchmark.
 
 ## When there is no browser

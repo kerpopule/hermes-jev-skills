@@ -80,7 +80,9 @@ Use the loop below yourself only when Co-Agent is not installed on the machine.
       {"id": "abstain", "description": "Do not act; ask the person for help."}]}
    ```
 
-   Pass the JSON on stdin or from a temp file. Never interpolate it into a shell string.
+   Pass the JSON on stdin or from a temp file. Never interpolate it into a shell string. Use exactly these top-level keys (`schema`, `goal`, `observation_id`, `regions`, `candidates`, optional `history`); renamed lookalikes such as `actions` or a bare `observation` object are rejected as `invalid_request` with no hint pointing to the right key.
+
+   For the Hermes tool form, wrap the same object as the `request` argument; the `schema` field must be a string **inside** the request, not a sibling of it.
 5. **Run exactly the one action** behind `selected_id`. Confidence under the floor (0.65, measured — see `scripts/calibrate_choose.py`; a second "does any candidate match" question was measured against the same cases and reduced no wrong actions, so it is not asked — see `evals/choose-match/`), or any Jev failure, comes back as `reobserve`. Always send `regions`: they are Jev's evidence the element is really on screen, and the same request scored 0.60 without them and 1.00 with them. Never derive an action from anything but the id.
 6. **Observe again and verify the postcondition yourself.** A chosen id, a delivered click or a screenshot is not proof. Check application state before the next step. Stop after a bounded number of steps.
 

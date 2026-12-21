@@ -78,6 +78,10 @@ The installer finds Hermes, Claude Code and Codex on the machine and installs fo
 
 ## On Hermes
 
+**No Co-Agent required.** Hermes calls the Jev plugin directly for search, memory filtering and routing. Co-Agent is an optional way to observe and act on a device. Neither a ranking nor a model score grants permission to act.
+
+Try `jev canary --paired` with a configured endpoint. One synthetic request tests two builds with opposite histories, including passing tests followed by a packaging failure. A constant “passed” response fails. For a compatible local server, see [endpoint setup](skills/jev-setup/SKILL.md#check-a-responding-endpoint). Passing this check does not establish equal calibration or make a different provider a drop-in replacement.
+
 Built for [Hermes](https://github.com/NousResearch/hermes-agent). The dashboard has its own notes in [router-dashboard/README.md](router-dashboard/README.md).
 
 Start in shadow mode. It is the honest way to see what Jev would do before it does anything.

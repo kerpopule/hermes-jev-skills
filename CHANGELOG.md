@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `jev canary --paired` to catch constant answers and stale history on compatible endpoints (#44).
+- Keep search IDs local across both requests, avoid duplicate suffix collisions, and separate `evidence_ids` from unjudged or clipped fallback leads. This limits reliance on incomplete screening, not a new recall claim (#25).
+- Reap the GUI driver and close its pipes on shutdown, including handshake refusal.
+
 - Limit root skill refreshes with repeatable `--refresh-skill NAME` to preserve other local procedures.
 
 - Add `jev canary`, a one-request positive and negative control with JSON scores and distinct exit codes. Put the no-key decision demo first (#64).

@@ -206,6 +206,37 @@ class HappyPathTests(unittest.TestCase):
                 self.assertIn(question["type"], ("choice", "score", "noul"), name)
 
 
+class EvidenceBoundaryTests(unittest.TestCase):
+    def test_caller_ids_stay_local_in_both_rounds(self):
+        t = jev(relevance={0: 0.98}, enough=0.96)
+        out = search.gate('What does Jev decide?', [dict(results()[0], id='local-record-name')], transport=t)
+        self.assertEqual(out['decision'], search.ANSWER)
+        self.assertNotIn('local-record-name', json.dumps(t.calls))
+        self.assertEqual(out['evidence_ids'], ['local-record-name'])
+
+    def test_recovery_after_failed_ranking_cannot_certify_fallback(self):
+        t = jev(enough=0.99, fail_when=lambda req: 'enough' not in req['questions'])
+        out = search.gate('What does Jev decide?', results()[:1], transport=t)
+        self.assertEqual(out['decision'], search.UNKNOWN)
+        self.assertEqual(out['selected_ids'], ['a'])
+        self.assertEqual(out['evidence_ids'], [])
+        self.assertFalse(any('enough' in c['questions'] for c in t.calls))
+
+    def test_clipped_text_cannot_support_a_mixed_answer(self):
+        t = jev(relevance={0: 0.97, 1: 0.96}, enough=0.99)
+        rows = [results()[0], dict(results()[1], snippet='long item ' * 160)]
+        out = search.gate('What does Jev decide?', rows, transport=t)
+        self.assertNotIn('long item', json.dumps(t.calls[-1]['state']))
+        self.assertEqual(out['evidence_ids'], ['a'])
+        self.assertEqual(out['decision'], search.ANSWER)
+
+    def test_reserved_suffix_cannot_alias_a_different_result(self):
+        rows = [dict(results()[0], id=i) for i in ('x', 'x', 'x#2')]
+        ids = [item['id'] for item in search._results(rows)]
+        self.assertEqual(len(set(ids)), 3)
+        self.assertEqual(ids[-1], 'x#2')
+
+
 class FailOpenTests(unittest.TestCase):
     def test_jev_down_claims_nothing(self):
         t = jev(fail_when=lambda request: True)

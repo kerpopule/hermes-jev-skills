@@ -170,16 +170,24 @@ def _override_endpoint() -> Optional[Dict[str, Any]]:
 
 def cmd_canary(args: argparse.Namespace) -> int:
     """Check both directions, not just whether a server returns HTTP 200."""
+    state = "The build passed. All 12 tests passed. Zero failures."
+    checks = {"passed": "The build succeeded.", "failed": "The build failed."}
+    if args.paired:
+        state = ("Alpha: previous build failed. Current build passed all checks. "
+                 "Beta: previous build passed. Current tests passed but packaging failed. Overall build FAILED.")
+        checks = {"passed": "The current Alpha build succeeded.",
+                  "failed": "The current Alpha build failed.",
+                  "other_passed": "The current Beta build succeeded overall.",
+                  "other_failed": "The current Beta build failed overall."}
     try:
-        reply = client.ask("The build passed. All 12 tests passed. Zero failures.", {
-            "passed": client.noul("The build succeeded."),
-            "failed": client.noul("The build failed."),
-        }, timeout=10, retries=0)
+        reply = client.ask(state, {k: client.noul(v) for k, v in checks.items()}, timeout=10, retries=0)
     except client.JevError as exc:
         _out({"ok": False, "error": exc.code})
         return 2
-    scores = {key: reply["answers"][key]["noul"] for key in ("passed", "failed")}
+    scores = {key: reply["answers"][key]["noul"] for key in checks}
     ok = scores["passed"] >= 0.8 and scores["failed"] <= 0.2
+    if args.paired:
+        ok = ok and scores["other_failed"] >= 0.8 and scores["other_passed"] <= 0.2
     _out({"ok": ok, "scores": scores, "provider": reply["provider"],
           "latency_ms": reply["latency_ms"]})
     return 0 if ok else 1
@@ -822,6 +830,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_doctor)
 
     p = sub.add_parser("canary", help="one live synthetic decision check (may incur provider charges)")
+    p.add_argument("--paired", action="store_true", help="test opposite outcomes and stale history in one request")
     p.set_defaults(func=cmd_canary)
 
     p = sub.add_parser("models", help="every model this machine can call")

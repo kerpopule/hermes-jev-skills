@@ -1,5 +1,6 @@
 """Tests for routing_store: safe, comment-preserving, verified config edits."""
 import os
+from pathlib import Path
 import sys
 import tempfile
 import unittest
@@ -63,7 +64,7 @@ class StoreTestCase(unittest.TestCase):
         self.assertEqual(cfg["slots"]["approval"]["provider"], "auto")
 
     def test_edit_preserves_comments_order_and_unrelated_keys(self):
-        text = open(self.root_cfg, encoding="utf-8").read()
+        text = Path(self.root_cfg).read_text(encoding="utf-8")
         out = rs._set_scalar(text, "model", "default", "z-ai/glm-5.3")
         self.assertIn("# Hermes profile config (fixture)", out)
         self.assertIn("    qwen27: local-qwen/pocketaihub-qwen3.8-27b", out)
@@ -72,14 +73,14 @@ class StoreTestCase(unittest.TestCase):
         self.assertIn("agent:\n  max_turns: 120", out)
 
     def test_edit_nested_slot_scalar(self):
-        text = open(self.root_cfg, encoding="utf-8").read()
+        text = Path(self.root_cfg).read_text(encoding="utf-8")
         out = rs._set_scalar(text, "auxiliary", "model", "google/gemini-2.5-flash", sub="compression")
         self.assertIn("  compression:\n    provider: openrouter\n    model: google/gemini-2.5-flash\n", out)
         # untouched sibling
         self.assertIn("    model: qwen/qwen3-vl-235b-a22b-instruct", out)
 
     def test_edit_adds_missing_slot_without_disturbing_others(self):
-        text = open(self.root_cfg, encoding="utf-8").read()
+        text = Path(self.root_cfg).read_text(encoding="utf-8")
         out = rs._set_scalar(text, "auxiliary", "provider", "openrouter", sub="web_extract")
         out = rs._set_scalar(out, "auxiliary", "model", "deepseek/deepseek-v4-flash-0731",
                              sub="web_extract")
@@ -116,7 +117,7 @@ class StoreTestCase(unittest.TestCase):
         self.assertEqual(after["main"]["model"], "z-ai/glm-5.3")
         self.assertEqual(after["slots"]["compression"]["model"], "google/gemini-2.5-flash")
         # backup holds the pre-change content
-        self.assertIn("deepseek/deepseek-v4.1-flash", open(rec["backup"], encoding="utf-8").read())
+        self.assertIn("deepseek/deepseek-v4.1-flash", Path(rec["backup"]).read_text(encoding="utf-8"))
 
     def test_apply_noop_is_honest(self):
         rec = rs.apply_changes(self.home, self.root_cfg, {"compression": {"provider": "openrouter"}})

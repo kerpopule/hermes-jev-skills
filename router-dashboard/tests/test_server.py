@@ -1,6 +1,7 @@
 """Tests for the dashboard HTTP surface (real server on an ephemeral port)."""
 import json
 import os
+from pathlib import Path
 import sys
 import tempfile
 import threading
@@ -84,12 +85,12 @@ class ServerTestCase(unittest.TestCase):
         self.assertIn("intent", body["jev_mode"])
 
     def test_plan_previews_without_writing(self):
-        before = open(os.path.join(self.home, "config.yaml"), encoding="utf-8").read()
+        before = Path(os.path.join(self.home, "config.yaml")).read_text(encoding="utf-8")
         code, body = self.call("/api/plan", {"profile": "default",
                                              "changes": {"compression": {"model": "google/gemini-2.5-flash"}}})
         self.assertEqual(code, 200)
         self.assertEqual(body["rows"][0]["after"], "google/gemini-2.5-flash")
-        self.assertEqual(open(os.path.join(self.home, "config.yaml"), encoding="utf-8").read(), before)
+        self.assertEqual(Path(os.path.join(self.home, "config.yaml")).read_text(encoding="utf-8"), before)
 
     def test_apply_requires_confirm(self):
         code, body = self.call("/api/apply", {"profile": "default",

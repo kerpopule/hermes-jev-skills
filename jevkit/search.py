@@ -223,7 +223,8 @@ def gate_sources(question, batches, **kwargs):
             selected_groups.append({**group, 'url': by_id[readable[0]]['url'], 'selected_ids': readable})
     if set(selected) & set(withheld):
         result['selected_ids'] = [ident for ident in selected if ident not in withheld]
-        result.update(sufficient=None, sufficiency=None, decision=UNKNOWN, status='partial')
+        result.update(sufficient=None, sufficiency=None, decision=UNKNOWN, status='partial',
+                      evidence_ids=[], next_query=None, evidence_thin=False)
     selected_groups.sort(key=lambda group: min(selected.index(ident) for ident in group['selected_ids']))
     return {**result, 'selected_groups': selected_groups,
             'withheld_variant_ids': withheld, 'unread_variant_ids': unread,
@@ -258,6 +259,7 @@ def _results(raw: Sequence[Any]) -> List[Dict[str, str]]:
     """``{"id", "text"}`` candidates for the memory filter's ranker, which already knows
     how to batch, redact, screen and fail open. Ids are made stable and unique here."""
     out: List[Dict[str, str]] = []
+    reserved = {str(row.get("id") or f"r{i}") for i, row in enumerate(raw) if isinstance(row, Mapping)}
     seen: Dict[str, int] = {}
     for position, item in enumerate(raw):
         if not isinstance(item, Mapping):
@@ -265,6 +267,8 @@ def _results(raw: Sequence[Any]) -> List[Dict[str, str]]:
         ident = str(item.get("id") or f"r{position}")
         if ident in seen:
             seen[ident] += 1
+            while f"{ident}#{seen[ident]}" in reserved:
+                seen[ident] += 1
             ident = f"{ident}#{seen[ident]}"
         else:
             seen[ident] = 1
@@ -434,24 +438,28 @@ def gate(
     if overflow:
         notes.append(f"{results_seen - MAX_RESULTS} result(s) past {MAX_RESULTS} were not read this round")
 
-    # A result the local screen flagged is reported and never read; one Jev itself judged
-    # unsafe is dropped for the same reason. Anything left is what the agent may open.
-    readable = [ident for ident in result["selected_ids"]
-                if ident not in result["local_screen_ids"] and ident not in result["dropped_injection_ids"]]
-    # Did Jev actually read any of these results? An empty scores map plus a flagged
-    # shortlist means it never saw one, which is not the same as "it read them and they
-    # were irrelevant", and only the second one is a decision.
-    judged = ranked.get("status") == "ok" and bool(ranked.get("scores"))
-
-    # ── the second question: is this enough, and if not, what next ───────────────
+    # Preserve fallback leads for discovery, not for sufficiency.
+    judged = (ranked.get("status") == "ok" and result["screening"] == JEV_AND_LOCAL
+              and bool(result["scores"]))
+    excluded = set().union(*(result[key] for key in (
+        "local_screen_ids", "dropped_injection_ids", "unjudged_ids", "clipped_ids")))
     passages: Dict[str, str] = {}
     by_id = {item["id"]: item["text"] for item in candidates}
-    for ident in readable:
+    evidence: List[str] = []
+    result["evidence_ids"] = evidence
+    for ident in result["selected_ids"]:
+        if not judged or ident in excluded or ident not in result["scores"]:
+            continue
         text = by_id.get(ident, "")
         if text and not privacy.is_sensitive(text):
-            passages[ident] = privacy.redact(text, SUFFICIENCY_CHARS)
+            passages[f"P{len(evidence)}"] = privacy.redact(text, SUFFICIENCY_CHARS)
+            evidence.append(ident)
     if not passages:
-        if judged and result["results_seen"]:
+        if judged and (result["selected_ids"] or (set(result["unjudged_ids"] + result["clipped_ids"])
+                                               - set(result["dropped_injection_ids"] + result["local_screen_ids"]))):
+            result["status"] = "partial"
+            notes.append("no fully screened selection available for sufficiency")
+        elif judged and result["results_seen"]:
             # Jev read every result and none passed the relevance screen. That is still a
             # decision: these results do not hold the answer. Asking "is this enough" about
             # an empty shortlist would invite a coin-flip on nothing, and answering
@@ -500,7 +508,7 @@ def gate(
     # One rule for every path that got an answer: what the agent does next.
     if result["sufficient"]:
         result["decision"] = ANSWER
-    elif round_index >= max_rounds:
+    elif round_index >= max_rounds and result["sufficient"] is False:
         # Out of rounds. Saying so is the honest end of a loop, and the agent decides
         # whether thin evidence is worth answering from.
         result["decision"] = THIN

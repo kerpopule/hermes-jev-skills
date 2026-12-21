@@ -235,9 +235,22 @@ class Driver:
 
     def stop(self) -> None:
         try:
-            self.proc.terminate()
-        except Exception:  # noqa: BLE001
+            if self.proc.poll() is None:
+                self.proc.terminate()
+            try:
+                self.proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
             pass
+        finally:
+            for stream in (self.proc.stdin, self.proc.stdout):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except OSError:
+                        pass
 
 
 # ---------------------------------------------------------------- observation
