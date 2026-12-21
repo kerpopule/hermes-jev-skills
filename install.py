@@ -323,7 +323,7 @@ def enable_plugins(config: Path, names: Sequence[str], enable: bool) -> Dict[str
     return status
 
 
-def install_hermes(root: Path, enable: str, check: bool, root_only: bool = False) -> Dict[str, object]:
+def install_hermes(root: Path, enable: str, check: bool, root_only: bool = False, selected_skills=None) -> Dict[str, object]:
     homes = [root] if root_only else hermes_homes(root)
     if enable == "all":
         wanted = {"default"} | {h.name for h in homes[1:]}
@@ -338,6 +338,8 @@ def install_hermes(root: Path, enable: str, check: bool, root_only: bool = False
         "scripts": [str(root / "scripts" / name) for name in SCRIPTS],
         "enabled_in": {},
     }
+    if selected_skills is not None:
+        report["selected_skills"] = sorted(set(selected_skills))
     if check:
         report["would_enable_in"] = sorted(wanted)
         return report
@@ -349,7 +351,7 @@ def install_hermes(root: Path, enable: str, check: bool, root_only: bool = False
         _copytree(REPO / "jevkit", plugin_dir / "jevkit")
     skills_dir = root / "skills" / "jev"
     skills_dir.mkdir(parents=True, exist_ok=True)
-    for name in SKILLS:
+    for name in report.get("selected_skills", SKILLS):
         _copytree(REPO / "skills" / name, skills_dir / name)
     for name in SCRIPTS:
         _copyfile(SCRIPT_SOURCE / name, root / "scripts" / name)
@@ -654,7 +656,11 @@ def main() -> int:
                         help="Refresh only the selected Hermes home; no profile links, other agents or config edits")
     parser.add_argument("--search-browser-only", action="store_true",
                         help="With --hermes-root-only, install only the opt-in Search module; preserve skills and other modules")
+    parser.add_argument("--refresh-skill", action="append", choices=SKILLS, metavar="NAME",
+                        help="With --hermes-root-only refresh plugins and scripts but limit skill writes to named skills (repeatable)")
     args = parser.parse_args()
+    if args.refresh_skill and (not args.hermes_root_only or args.search_browser_only):
+        parser.error("--refresh-skill requires --hermes-root-only without --search-browser-only")
     if args.search_browser_only and not args.hermes_root_only:
         parser.error("--search-browser-only requires --hermes-root-only")
     if args.hermes_root_only and (args.uninstall or args.skills_dir):
@@ -678,7 +684,7 @@ def main() -> int:
             return 0
         shim = hermes / "bin" / "jev"
         reason = _link_command(shim, args.check)
-        report = install_hermes(hermes, "none", args.check, root_only=True)
+        report = install_hermes(hermes, "none", args.check, root_only=True, selected_skills=args.refresh_skill)
         warning = lane_warning(report)
         warnings = [w for w in (reason, warning) if w]
         print(json.dumps({"repo": str(REPO), "mode": "check" if args.check else "install",

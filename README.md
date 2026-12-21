@@ -72,6 +72,8 @@ Python 3.9 or newer, no dependencies. Got it as a zip? Unzip it anywhere and run
 
 The installer finds Hermes, Claude Code and Codex on the machine and installs for each one it finds. `python3 install.py --check` shows exactly what it would do without changing anything. `--uninstall` reverses it. For Claude Code it also adds four lane subagents (`jev-lane-small` … `jev-lane-escalate`, each with its own model and effort) and a short, delimited lanes block in `~/.claude/CLAUDE.md`, backed up first (`--no-claude-md` leaves that file alone). See [lanes.md](docs/lanes.md).
 
+**Updating a customized Hermes home?** `python3 install.py --hermes-root-only --refresh-skill jev-setup --check` previews a plugin and script refresh that updates only the named skill. Repeat `--refresh-skill` for additional skills. Remove `--check` to apply. Back up any edits in the selected skill, plugins or scripts first.
+
 **Not sure yet?** Run `jev models suggest --write` to draft routing pools from price bands, then `/jev routing shadow` for a day. Shadow mode decides and logs without switching anything, so a day of decisions costs almost nothing and risks nothing. Turn it on when the log looks right.
 
 ## On Hermes

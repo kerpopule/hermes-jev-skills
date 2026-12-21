@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Limit root skill refreshes with repeatable `--refresh-skill NAME` to preserve other local procedures.
+
 - Add `jev canary`, a one-request positive and negative control with JSON scores and distinct exit codes. Put the no-key decision demo first (#64).
 - Use the selected provider in setup (#71); distinguish authentication, balance, throttling, connectivity and verification failures without printing provider messages (#72).
 - Read pre-upgrade POSIX pending handoffs once. Isolate the workdir fixture from system prefixes (#69).
