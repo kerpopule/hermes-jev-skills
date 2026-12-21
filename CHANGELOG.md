@@ -2,13 +2,13 @@
 
 ## Unreleased
 
+
 - Add explicit opt-in RightNow public `/v1/decisions` evaluation adapters, bounded local image/audio/PDF/video preparation, 13-family synthetic controls, matched benchmarking and offline scorecards. Add provider-evaluation, multimodal-triage and portfolio-optimization skills. Preserve existing Jev provider/tool/hook defaults. Retain nested-negation failures: direct wording improved both providers on this tiny corpus; no production superiority, calibrated thresholds or automatic migration is claimed.
 
 - Extend the same 1.5-second pre-call deadline across settings, feedback reads and optional logging/feedback writes, not just selection. A timely suggestion can survive slow optional bookkeeping. Late bookkeeping cannot replace a newer turn's pending suggestion, including reused turn IDs, and a load arriving before disk commit is retained. Native held-I/O regressions reproduce the old surrounding-I/O timeout hole; fresh-process qualification is not live gateway adoption or endurance proof.
 
 - Bound optional Hermes pre-call skill discovery, merged decisions and reachability checks to a 1.5-second wait with six outstanding callbacks and no queue. Preserve ContextVars, ignore late results, retain original model/routing behavior, and skip contended optional feedback locks. Direct Jev tools retain their existing transport budgets. This is not a claim of gateway reload or endurance qualification.
 
-## 0.25.4
 
 Development candidate; no release tag, public-main merge or policy-mode promotion is implied.
 
@@ -23,6 +23,25 @@ Development candidate; no release tag, public-main merge or policy-mode promotio
 - Add opt-in bounded pre-search source/query/time planning, code-first single-plan handling, and local URL grouping with original URLs, variant provenance and failed-versus-empty source accounting. `jev search` accepts `source_batches` and screens all variants before deduplicating; flagged, clipped or unread duplicates cannot hide behind a clean snippet. No new search engine, paid-source activation or provider setting changes.
 - Harden the opt-in browser runner with semantic checkbox/menu/select/scroll progress, explicit proposal/execution receipts, bounded stale/no-progress handling and completed/blocked/degraded outcomes. A matching title cannot override an execution error, host escape or exhausted budget. Close only the browser created by the runner, including in embedded execution.
 - Reject contradictory failure/fallback/drift metadata at the existing strict gate tiebreak boundary; leave host approvals and gate/routing modes unchanged. Document ecosystem reuse, existing model/effort regression coverage and code-first decision placement. Include offline fixtures and a real Chromium DOM smoke with synthetic decisions, no provider calls and blocked network egress.
+
+- Add `"minimal"` to `effort.KNOWN_LEVELS` in `jevkit/effort.py`, so a routing
+  config can name it in `effort.levels` and the `effort.models` capability
+  map. Without it, `levels_from_config` rejects the whole table and effort
+  never applies. `minimal` is in Hermes' canonical reasoning ladder
+  (`none`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`); Codex/Responses
+  wires clamp it to `low` and the Hermes chat-completions transport emits it
+  as `reasoning_effort: "minimal"`. This is the one code delta for the
+  config-only effort mechanism: `effort.enabled`, `effort.levels` (4-bucket
+  table) and `effort.models` (`alias:model_id` capability map) stay config-
+  only, floor semantics — a tier floor guarantees a minimum effort bucket,
+  never a ceiling, so a hard turn with substantial answers gets `high`.
+
+
+- Allow an explicit compatible decision endpoint to opt into a longer request
+  budget with `JEV_LOCAL_TIMEOUT_SECONDS`, capped at 300 seconds. Hosted
+  endpoint budgets remain unchanged.
+- Fix effort routing silently doing nothing for custom endpoints. A custom Hermes endpoint is not a models.dev provider, so the effort capability map was keyed on a never-matching `custom:<model>` entry; every exact-model capability lookup missed and no level — including `high` — could ever be applied. The effort path now resolves the same `provider_aliases.custom` declaration the routing path already honoured (`<alias>:<model>`), falling back to the raw provider when no alias is declared. Only a recognized provider prefix is stripped when building the capability key, so unchanged requests carrying `custom:<model>` or `<alias>:<model>` resolve identically to the bare spelling while meaningful model colons (Ollama tags) are preserved. Thanks @phaze9.
+
 
 ## 0.25.3 (2026-11-12)
 
