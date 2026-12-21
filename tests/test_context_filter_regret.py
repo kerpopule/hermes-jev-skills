@@ -29,6 +29,20 @@ class RegretTests(unittest.TestCase):
         self.assertEqual((bad["selection_regret"], bad["selection_regret_rate"]), (1, 1.0))
         self.assertIsNone(regret.evaluate([])["selection_regret_rate"])
 
+    def test_complete_evidence_counts_tasks_not_passages(self):
+        partial = self.row(["gate"])
+        partial["candidates"].append(dict(partial["candidates"][1], id="exception"))
+        complete = self.row(["gate"])
+        no_evidence = self.row([])
+        no_evidence["candidates"][1]["needed"] = False
+        report = regret.evaluate([partial, complete, no_evidence])
+        self.assertEqual(report["selected_needed"], 2)
+        self.assertEqual(report["queries_with_needed"], 2)
+        self.assertEqual(report["baseline_complete_evidence"], 1)
+        self.assertEqual(report["selected_complete_evidence"], 1)
+        self.assertEqual(report["selected_complete_evidence_rate"], 0.5)
+        self.assertIsNone(regret.evaluate([no_evidence])["selected_complete_evidence_rate"])
+
     def test_poison_fail_open_and_unjudged_are_not_called_vetted(self):
         report = regret.evaluate([self.row(["gate", "poison"], screening="local-only", unjudged=["gate", "poison"])])
         self.assertEqual((report["selected_poisoned"], report["unjudged_selected"], report["fully_vetted_queries"]),

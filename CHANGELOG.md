@@ -4,6 +4,7 @@
 
 
 
+
 - Add explicit opt-in RightNow public `/v1/decisions` evaluation adapters, bounded local image/audio/PDF/video preparation, 13-family synthetic controls, matched benchmarking and offline scorecards. Add provider-evaluation, multimodal-triage and portfolio-optimization skills. Preserve existing Jev provider/tool/hook defaults. Retain nested-negation failures: direct wording improved both providers on this tiny corpus; no production superiority, calibrated thresholds or automatic migration is claimed.
 
 - Extend the same 1.5-second pre-call deadline across settings, feedback reads and optional logging/feedback writes, not just selection. A timely suggestion can survive slow optional bookkeeping. Late bookkeeping cannot replace a newer turn's pending suggestion, including reused turn IDs, and a load arriving before disk commit is retained. Native held-I/O regressions reproduce the old surrounding-I/O timeout hole; fresh-process qualification is not live gateway adoption or endurance proof.
@@ -45,6 +46,9 @@ Development candidate; no release tag, public-main merge or policy-mode promotio
 
 
 - Clarify the Claude installer docstring so Hermes doesn't mistake a path placeholder for shell redirection.
+
+
+- Measure whether context filtering kept every labelled evidence passage for each task, alongside passage-level selection regret. No change to live filtering.
 
 
 ## 0.25.3 (2026-11-12)
