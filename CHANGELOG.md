@@ -5,6 +5,7 @@
 
 
 
+
 - Add explicit opt-in RightNow public `/v1/decisions` evaluation adapters, bounded local image/audio/PDF/video preparation, 13-family synthetic controls, matched benchmarking and offline scorecards. Add provider-evaluation, multimodal-triage and portfolio-optimization skills. Preserve existing Jev provider/tool/hook defaults. Retain nested-negation failures: direct wording improved both providers on this tiny corpus; no production superiority, calibrated thresholds or automatic migration is claimed.
 
 - Extend the same 1.5-second pre-call deadline across settings, feedback reads and optional logging/feedback writes, not just selection. A timely suggestion can survive slow optional bookkeeping. Late bookkeeping cannot replace a newer turn's pending suggestion, including reused turn IDs, and a load arriving before disk commit is retained. Native held-I/O regressions reproduce the old surrounding-I/O timeout hole; fresh-process qualification is not live gateway adoption or endurance proof.
@@ -49,6 +50,18 @@ Development candidate; no release tag, public-main merge or policy-mode promotio
 
 
 - Measure whether context filtering kept every labelled evidence passage for each task, alongside passage-level selection regret. No change to live filtering.
+
+
+- **handoff: a lane key is a filename, and ':' made it an NTFS data stream.** Every lane contains a
+  colon (`platform:chat_id`, plus `:thread_id` for threads and topics). On Windows one colon silently
+  writes the capsule into an alternate data stream — invisible to `ls`/Explorer/git/backup, shared by
+  every lane of that platform, and destroyed by deleting the one extensionless base file — while two
+  colons, i.e. every thread/topic lane, raise `[Errno 22]` and no capsule is written at all.
+  `_clean()` now percent-encodes `:` on every platform (encoded rather than mapped to `_`, which would
+  make chat `a_b` and chat `a`/thread `b` the same lane), `capsule_path()`/`pending_path()` clean at
+  the path boundary so any caller is safe, the pending marker records the cleaned lane, and reading
+  the previous capsule falls back to the pre-encoding filename on POSIX so an upgrade does not break
+  the chain. `hermes-handoff` `plugin.yaml` 0.4.2.
 
 
 ## 0.25.3 (2026-11-12)
