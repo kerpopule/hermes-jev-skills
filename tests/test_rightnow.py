@@ -148,7 +148,14 @@ class MediaPreflight(unittest.TestCase):
         try:
             from PIL import Image
         except ImportError:
-            self.skipTest('optional Pillow is not installed')
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "probe"
+                path.write_bytes(b"dependency probe")
+                with self.assertRaises(client.JevError) as missing:
+                    media.inline(path, "image")
+                self.assertEqual(missing.exception.code, "dependency")
+                self.assertIn("Pillow", str(missing.exception))
+            return
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder) / 'synthetic.png'
             Image.new('RGB', (32, 32), 'green').save(p)
@@ -177,7 +184,14 @@ class MediaPreflight(unittest.TestCase):
         try:
             from pypdf import PdfWriter
         except ImportError:
-            self.skipTest('optional pypdf is not installed')
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "probe"
+                path.write_bytes(b"dependency probe")
+                with self.assertRaises(client.JevError) as missing:
+                    media.inline(path, "pdf")
+                self.assertEqual(missing.exception.code, "dependency")
+                self.assertIn("pypdf", str(missing.exception))
+            return
         with tempfile.TemporaryDirectory() as folder:
             p = Path(folder) / 'blank.pdf'
             writer = PdfWriter(); writer.add_blank_page(width=100, height=100)
