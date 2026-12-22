@@ -194,14 +194,39 @@ class ShadowQueue(unittest.TestCase):
     def test_submit_returns_at_once_even_when_the_job_hangs(self):
         from jevkit.shadowq import ShadowQueue as Queue
 
+        import threading
+
         queue = Queue(maxsize=4)
-        release = __import__("threading").Event()
-        started = time.perf_counter()
-        queue.submit(release.wait, 5)
-        elapsed_ms = (time.perf_counter() - started) * 1000
-        self.assertLess(elapsed_ms, 5)
-        release.set()
-        self.assertTrue(queue.drain(2))
+        release = threading.Event()
+        running = threading.Event()
+        finished = threading.Event()
+        returned = threading.Event()
+        accepted = []
+
+        def held_job():
+            running.set()
+            release.wait(10)  # Safety bound, not the submit deadline.
+            finished.set()
+
+        def submit():
+            accepted.append(queue.submit(held_job))
+            returned.set()
+
+        caller = threading.Thread(target=submit, daemon=True)
+        caller.start()
+        try:
+            # Check ordering, not a 5 ms thread-start benchmark: submit must
+            # return while the job is still held, even on a busy machine.
+            self.assertTrue(returned.wait(2), "submit waited for the held job")
+            self.assertEqual(accepted, [True])
+            self.assertTrue(running.wait(2), "the queued job never started")
+            self.assertFalse(finished.is_set())
+        finally:
+            release.set()
+            caller.join(2)
+            self.assertTrue(queue.drain(2))
+        self.assertFalse(caller.is_alive())
+        self.assertTrue(finished.is_set())
 
     def test_the_oldest_job_is_dropped_and_counted(self):
         from jevkit.shadowq import ShadowQueue as Queue
