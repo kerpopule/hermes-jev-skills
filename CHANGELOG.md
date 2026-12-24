@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.26.0 (2026-12-24)
+
+Released by the daily Jev steward: 27 commit(s) on main since v0.25.3.
+
 - Add `jev canary --paired` to catch constant answers and stale history on compatible endpoints (#44).
 - Keep search IDs local across both requests, avoid duplicate suffix collisions, and separate `evidence_ids` from unjudged or clipped fallback leads. This limits reliance on incomplete screening, not a new recall claim (#25).
 - Reap the GUI driver and close its pipes on shutdown, including handshake refusal.
@@ -79,6 +83,38 @@ Development candidate; no release tag, public-main merge or policy-mode promotio
 
 - Add an optional Pomerado saved-integration companion. Default-off, explicit host-code acknowledgement, source fingerprint checks, no inherited model keys, no minting or browser attachment. Pilot accepts declared reads without sign-in; metadata and environment filtering are not a sandbox. Existing Jev and browser defaults remain unchanged.
 
+**New**
+
+- Add opt-in Pomerado saved-read companion with source review (82f3a91)
+- Add bounded Jev ecosystem planning and executor diagnostics (d70e393)
+- Harden Jev wire contracts with adversarial definition-bound replay (47845ee)
+- Bound optional Jev preflight without applying late decisions (c536598)
+- Qualify opt-in RightNow decisions and multimodal evaluation without replacing Jev (96f2dfa)
+- Add a no-key workflow replay and code-search baseline (9cb8106)
+- Add release notes for local decision timeout version (d88a0e6)
+- Add minimal to KNOWN_LEVELS so a config can name it (cb44024)
+- feat: check real decisions with jev canary and make setup failures actionable (5739410)
+- feat: refresh selected Hermes skills without replacing unrelated local procedures (28369e7)
+
+**Changes and fixes**
+
+- Record verified root installation and offline CLI readback (8e1b7d0)
+- Record fresh installed-code and exact-head PR verification (ff56471)
+- Fix protocol-safe routing and configurable skill gates; keep planning local (bd4d5e4)
+- Record fresh installed Jev and native host verification (d3a4686)
+- docs: clarify installer paths to avoid scanner false positive (a66f9a5)
+- Bound surrounding Jev pre-call I/O to the shared deadline (213b978)
+- fix(handoff): keep the lane key a legal Windows filename (a95398f)
+- Allow longer budgets for compatible local decision endpoints (c91356d)
+- Measure complete evidence retention in context-filter evaluations (ee70f60)
+- fix(effort): resolve provider_aliases.custom in the effort capability map (a15c065)
+- fix(effort): normalise prefixed unchanged requests before the capability-map key (d595e3e)
+- docs: add MEMORY.md documenting the PR #68 effort capability-map work (5fee2c9)
+- test: isolate WorkdirKind fixture from system prefixes (f818287)
+- Revert "docs: add MEMORY.md documenting the PR #68 effort capability-map work" (7679e39)
+- test(vision): make the image-changed check deterministic (d3e01d0)
+- Test missing image and PDF dependencies instead of skipping preflight (942dad9)
+- Separate screened search evidence from fallback leads and add paired endpoint checks (6f2472b)
 
 ## 0.25.3 (2026-11-12)
 
