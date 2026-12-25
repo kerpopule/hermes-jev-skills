@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New provider `flatkey` (`jev setup-key --provider flatkey`, `JEV_PROVIDER=flatkey`): key `FLATKEY_API_KEY`, endpoint `https://router.flatkey.ai/api/alpha/decisions`, model `typesafe/jev-1.13`. Same request body and `{"answers": {...}}` reply as the other providers, without OpenRouter's extra headers. It is last in the resolution order, so a machine that already has a key for another provider keeps using that one. Images and box questions still go to TypeSafe only.
+
 ## 0.26.0 (2026-12-24)
 
 Released by the daily Jev steward: 27 commit(s) on main since v0.25.3.

@@ -36,6 +36,10 @@ VENICE_MODEL = "jev-latest"
 # TypeSafe is not accepting new signups, so this is the door a new install can actually open.
 ZEN_ENDPOINT = "https://opencode.ai/zen/v1/systemone"
 ZEN_MODEL = "jev-1.13-free"
+# Jev through Flatkey. Same request and the same `{"answers": {...}}` reply. The model id names
+# 1.13 because that is the only version served there: `jev-latest` is a 404, not an alias.
+FLATKEY_ENDPOINT = "https://router.flatkey.ai/api/alpha/decisions"
+FLATKEY_MODEL = "typesafe/jev-1.13"
 MAX_RESPONSE_BYTES = 1_000_000
 MAX_STATE_CHARS = 60_000
 from contextvars import ContextVar
@@ -431,6 +435,10 @@ def _zen_transport(body: bytes, headers: Dict[str, str], timeout: float) -> byte
     return _http_transport(body, headers, timeout, ZEN_ENDPOINT)
 
 
+def _flatkey_transport(body: bytes, headers: Dict[str, str], timeout: float) -> bytes:
+    return _http_transport(body, headers, timeout, FLATKEY_ENDPOINT)
+
+
 # Which model id and which door each provider speaks. Kept as lookups rather than an
 # if/elif chain so a provider added to `keystore.PROVIDERS` is one entry in each, and a
 # provider this file does not know (an older/newer kit) falls back to TypeSafe's own values.
@@ -439,12 +447,12 @@ def _zen_transport(body: bytes, headers: Dict[str, str], timeout: float) -> byte
 # how callers and the offline tests keep a request off the real network.
 def _provider_model(via: str) -> str:
     return {"openrouter": OPENROUTER_MODEL, "venice": VENICE_MODEL,
-            "zen": ZEN_MODEL}.get(via, DEFAULT_MODEL)
+            "zen": ZEN_MODEL, "flatkey": FLATKEY_MODEL}.get(via, DEFAULT_MODEL)
 
 
 def _provider_transport(via: str) -> Transport:
     return {"openrouter": _openrouter_transport, "venice": _venice_transport,
-            "zen": _zen_transport}.get(via, _http_transport)
+            "zen": _zen_transport, "flatkey": _flatkey_transport}.get(via, _http_transport)
 
 
 def post(url: str, body: bytes, headers: Dict[str, str], timeout: float,

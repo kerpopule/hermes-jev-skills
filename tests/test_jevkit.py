@@ -27,11 +27,11 @@ KEY = "apikey_" + "a1" * 30
 # so it never consults the real environment, secret store or credentials file.
 _key_patch = mock.patch.object(keystore, "resolve", return_value=KEY)
 # ...including which provider `client.ask` would pick with no `provider=` argument: an
-# exported TYPESAFE/OPENROUTER/VENICE/OPENCODE_ZEN_API_KEY or a JEV_PROVIDER changes the model
+# exported TYPESAFE/OPENROUTER/VENICE/OPENCODE_ZEN/FLATKEY_API_KEY or a JEV_PROVIDER changes the model
 # id and the transport these tests are about, and a machine that has one (or a developer who
 # exported one to try it) would fail them for a reason that is not in the code.
 ENV_CLEARED = ("TYPESAFE_API_KEY", "OPENROUTER_API_KEY", "VENICE_API_KEY", "OPENCODE_ZEN_API_KEY",
-               "TYPESAFE_MODEL", keystore.PROVIDER_OVERRIDE_ENV)
+               "FLATKEY_API_KEY", "TYPESAFE_MODEL", keystore.PROVIDER_OVERRIDE_ENV)
 _env_patch = mock.patch.dict(os.environ, {}, clear=False)
 
 
@@ -741,7 +741,7 @@ class OpenRouterProviderTests(unittest.TestCase):
         """Venice is currently free, and Zen's free tier is the same kind of temptation. Both
         are still appended last: an install already resolving through OpenRouter — or through
         Venice, for a Zen key — must keep doing exactly that."""
-        self.assertEqual(keystore.PROVIDERS, ("typesafe", "openrouter", "venice", "zen"))
+        self.assertEqual(keystore.PROVIDERS, ("typesafe", "openrouter", "venice", "zen", "flatkey"))
         both = {"OPENROUTER_API_KEY": "sk-or-v1-" + "b" * 40, "VENICE_API_KEY": "vn-" + "d" * 40}
         with mock.patch.dict(os.environ, both):
             self.assertEqual(keystore.provider(), "openrouter")
@@ -796,7 +796,7 @@ class ZenProviderTests(unittest.TestCase):
 
     ZEN_KEY = "sk-zen-" + "z" * 40
     CLEARED = ("TYPESAFE_API_KEY", "OPENROUTER_API_KEY", "VENICE_API_KEY", "OPENCODE_ZEN_API_KEY",
-               "TYPESAFE_MODEL", keystore.PROVIDER_OVERRIDE_ENV)
+               "FLATKEY_API_KEY", "TYPESAFE_MODEL", keystore.PROVIDER_OVERRIDE_ENV)
 
     def setUp(self):
         # The suite must behave the same on a machine whose shell has a key exported and on
@@ -862,6 +862,70 @@ class ZenProviderTests(unittest.TestCase):
         self.assertEqual(urls, [client.ZEN_ENDPOINT, client.ENDPOINT])
         self.assertEqual(client.ZEN_ENDPOINT, "https://opencode.ai/zen/v1/systemone")
         self.assertEqual(client.ZEN_MODEL, "jev-1.13-free")
+
+
+class FlatkeyProviderTests(unittest.TestCase):
+    """Jev through Flatkey, for a machine whose text models already run on a Flatkey key.
+
+    What matters here is the same as for the providers before it: the model id and the URL,
+    no headers that belong to OpenRouter, and that a new last entry in `keystore.PROVIDERS`
+    moves no install that already resolves through another key.
+    """
+
+    FLATKEY_KEY = "sk-" + "f" * 48
+    OTHERS = {"TYPESAFE_API_KEY": "ts-" + "c" * 30, "OPENROUTER_API_KEY": "sk-or-v1-" + "b" * 40,
+              "VENICE_API_KEY": "vn-" + "d" * 40, "OPENCODE_ZEN_API_KEY": "sk-zen-" + "z" * 40}
+
+    def setUp(self):
+        patcher = mock.patch.dict(os.environ, {}, clear=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in ENV_CLEARED:
+            os.environ.pop(name, None)
+        for reader in ("_from_keychain", "_from_file"):
+            blind = mock.patch.object(keystore, reader, lambda provider="typesafe": None)
+            blind.start()
+            self.addCleanup(blind.stop)
+
+    def sent(self, **env):
+        """The URL, body and headers of the one request `ask` makes under this environment."""
+        seen = []
+
+        def http(body, headers, timeout, url=client.ENDPOINT, max_bytes=client.MAX_RESPONSE_BYTES):
+            seen.append({"url": url, "body": json.loads(body), "headers": dict(headers)})
+            return json.dumps({"model": client.FLATKEY_MODEL,
+                               "answers": {"ok": {"type": "noul", "noul": 0.9}},
+                               "usage": {"input_tokens": 3}}).encode()
+        with mock.patch.dict(os.environ, env), mock.patch.object(client, "_http_transport", http):
+            client.ask({"x": 1}, {"ok": client.noul("fine?")})
+        self.assertEqual(len(seen), 1)
+        return seen[0]
+
+    def test_a_flatkey_key_reaches_the_decisions_url_with_the_pinned_model(self):
+        with mock.patch.dict(os.environ, {"FLATKEY_API_KEY": self.FLATKEY_KEY}):
+            self.assertEqual(keystore.provider(), "flatkey")
+        seen = self.sent(FLATKEY_API_KEY=self.FLATKEY_KEY)
+        self.assertEqual(seen["url"], "https://router.flatkey.ai/api/alpha/decisions")
+        self.assertEqual(seen["body"]["model"], "typesafe/jev-1.13")   # jev-latest is a 404 there
+        self.assertEqual(sorted(seen["body"]), ["model", "questions", "state"])   # same shape
+        self.assertNotIn("HTTP-Referer", seen["headers"])
+        self.assertNotIn("X-Title", seen["headers"])
+
+    def test_every_other_key_still_wins_over_a_flatkey_key(self):
+        """A FLATKEY_API_KEY set for a text model must not move an install that has a Jev key."""
+        for name, key in self.OTHERS.items():
+            with self.subTest(name=name):
+                alone = self.sent(**{name: key})
+                both = self.sent(**{name: key, "FLATKEY_API_KEY": self.FLATKEY_KEY})
+                self.assertEqual(both["url"], alone["url"])
+                self.assertNotEqual(both["url"], client.FLATKEY_ENDPOINT)
+
+    def test_jev_provider_picks_flatkey_only_when_it_has_a_key(self):
+        pinned = {"TYPESAFE_API_KEY": self.OTHERS["TYPESAFE_API_KEY"],
+                  keystore.PROVIDER_OVERRIDE_ENV: "flatkey"}
+        self.assertEqual(self.sent(**pinned)["url"], client.ENDPOINT)
+        self.assertEqual(self.sent(**pinned, FLATKEY_API_KEY=self.FLATKEY_KEY)["url"],
+                         client.FLATKEY_ENDPOINT)
 
 
 if __name__ == "__main__":

@@ -246,7 +246,7 @@ class Requests(unittest.TestCase):
 
     def test_images_go_to_typesafe_only(self):
         ref, item = images.asset(png())
-        for provider in ("openrouter", "venice", "zen"):
+        for provider in ("openrouter", "venice", "zen", "flatkey"):
             with self.assertRaises(client.JevError) as caught:
                 client.ask({"tile": ref}, {"ok": client.noul("Is `tile` clipped?")}, assets={ref: item},
                            api_key="k", provider=provider, transport=self.transport({}))
