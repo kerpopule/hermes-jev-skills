@@ -837,7 +837,8 @@ class CredentialIsolationTests(unittest.TestCase):
         from jevkit import client, keystore
 
         keys = {"typesafe": "synthetic-ts", "openrouter": "synthetic-or",
-                "venice": "synthetic-vn", "zen": "synthetic-zn", "none": None}
+                "venice": "synthetic-vn", "zen": "synthetic-zn", "flatkey": "synthetic-fk",
+                "none": None}
         for selected, key in keys.items():
             with self.subTest(selected=selected):
                 # Every provider the key store knows is blanked, and the explicit pick with
@@ -864,6 +865,7 @@ class CredentialIsolationTests(unittest.TestCase):
                      mock.patch.object(client, "_openrouter_transport", fake_transport("openrouter.ai")), \
                      mock.patch.object(client, "_venice_transport", fake_transport("api.venice.ai")), \
                      mock.patch.object(client, "_zen_transport", fake_transport("opencode.ai")), \
+                     mock.patch.object(client, "_flatkey_transport", fake_transport("router.flatkey.ai")), \
                      contextlib.redirect_stdout(io.StringIO()) as output:
                     code = gui.main(["--pid", "30", "--window-id", "33", "--goal", "Open Storage",
                                      "--max-steps", "1"])
@@ -876,7 +878,8 @@ class CredentialIsolationTests(unittest.TestCase):
                     self.assertEqual(calls, [({"typesafe": "api.typesafe.ai",
                                                "openrouter": "openrouter.ai",
                                                "venice": "api.venice.ai",
-                                               "zen": "opencode.ai"}[selected], f"Bearer {key}")])
+                                               "zen": "opencode.ai",
+                                               "flatkey": "router.flatkey.ai"}[selected], f"Bearer {key}")])
 
 
 class MainTests(unittest.TestCase):

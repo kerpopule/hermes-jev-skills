@@ -23,7 +23,7 @@ out = client.ask({"render": ref},
   A JPEG whose EXIF says it is stored rotated is refused, because the API ignores EXIF
   orientation and the model would see it on its side. Prepare pictures upright, at most 1568 px on the longest side, as PNG or baseline JPEG.
 - Images and box questions go to TypeSafe (or an explicit `TYPESAFE_BASE_URL`) only. Through
-  OpenRouter, Venice or Zen, `ask` raises `JevError("images_unsupported")` without sending.
+  OpenRouter, Venice, Zen or Flatkey, `ask` raises `JevError("images_unsupported")` without sending.
 - A box always comes back: there is no "not found". Ask a `noul` beside it and ignore the box
   when that is low. Box needs Jev 1.14; `jev-latest` may not be it yet.
 - Images are billed as input tokens, like text.
