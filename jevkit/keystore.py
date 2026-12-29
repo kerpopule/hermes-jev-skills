@@ -35,14 +35,18 @@ _SECURITY = "/usr/bin/security"
 # And through OpenCode Zen (see client.ZEN_ENDPOINT), whose free tier answers the same Jev
 # request with the same shape. TypeSafe still ships first in this tuple, so the scan below
 # keeps its "TypeSafe first, always" order for a machine that has more than one key.
-PROVIDERS = ("typesafe", "openrouter", "venice", "zen")
+#
+# And through Flatkey (see client.FLATKEY_ENDPOINT), for a machine that already uses a Flatkey
+# key for its text models. Appended last again, for the same reason as the two before it.
+PROVIDERS = ("typesafe", "openrouter", "venice", "zen", "flatkey")
 _ENV = {"typesafe": ENV_VAR, "openrouter": "OPENROUTER_API_KEY",
-        "venice": "VENICE_API_KEY", "zen": "OPENCODE_ZEN_API_KEY"}
+        "venice": "VENICE_API_KEY", "zen": "OPENCODE_ZEN_API_KEY", "flatkey": "FLATKEY_API_KEY"}
 _SERVICE = {"typesafe": KEYCHAIN_SERVICE, "openrouter": "Hermes OpenRouter API",
-            "venice": "Hermes Venice API", "zen": "Hermes OpenCode Zen API"}
+            "venice": "Hermes Venice API", "zen": "Hermes OpenCode Zen API",
+            "flatkey": "Hermes Flatkey API"}
 # Each provider beyond TypeSafe keeps its own 0600 file beside the original.
 _CREDENTIAL_FILE = {"openrouter": "credentials-openrouter", "venice": "credentials-venice",
-                    "zen": "credentials-zen"}
+                    "zen": "credentials-zen", "flatkey": "credentials-flatkey"}
 # An explicit pick, for a machine that has keys for several providers and a reason to use one
 # of them (a free tier it means to stay inside, a key with a quota left on it). It is read as
 # a provider name only when that provider is both known and actually resolvable here; an

@@ -31,7 +31,9 @@ PROVIDER_PAGES = {"typesafe": ("TypeSafe", KEYS_URL, "console.typesafe.ai"),
                   "openrouter": ("OpenRouter", "https://openrouter.ai/settings/keys", "openrouter.ai"),
                   "venice": ("Venice", "https://venice.ai/settings/api", "venice.ai"),
                   # Zen hands out keys on the sign-in page itself; there is no /settings/keys path.
-                  "zen": ("OpenCode Zen", "https://opencode.ai/auth", "opencode.ai")}
+                  "zen": ("OpenCode Zen", "https://opencode.ai/auth", "opencode.ai"),
+                  # Someone who is signed in lands on the keys page, everyone else on the sign-up form.
+                  "flatkey": ("Flatkey", "https://console.flatkey.ai/sign-up?redirect=/keys", "console.flatkey.ai")}
 MAX_BODY = 4096
 
 _PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">

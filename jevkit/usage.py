@@ -44,7 +44,7 @@ def ask(feature,state,questions,**kwargs):
     count=out.get('input_tokens')
     count=count if type(count) is int and count>=0 else None
     provider=out.get('provider')
-    if provider not in ('typesafe','openrouter','venice','zen'): provider=None
+    if provider not in ('typesafe','openrouter','venice','zen','flatkey'): provider=None
     model=_model(out.get('jev_model'))
     estimate=ledger.cost(count,provider,model) if count is not None else {'cost_usd':None,'list_usd':None}
     if enabled:

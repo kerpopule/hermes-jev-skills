@@ -148,6 +148,7 @@ class Drift(unittest.TestCase):
     def test_versions(self):
         self.assertFalse(policies.drifted("jev-1.13.0", "jev-1.13.0"))
         self.assertFalse(policies.drifted("jev-1.13.0", "jev-1.13-free"))
+        self.assertFalse(policies.drifted("jev-1.13.0", "typesafe/jev-1.13"))
         self.assertTrue(policies.drifted("jev-1.13.0", "jev-1.14.0"))
         self.assertTrue(policies.drifted("jev-1.13.0", "jev-1.13.2"))
         self.assertIsNone(policies.drifted("jev-1.13.0", None))
