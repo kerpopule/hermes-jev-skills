@@ -20,6 +20,9 @@ def choose(*args):
 
 class Agent:
     actions = []
+    labels = {}
+    refresh_url = None
+    live_url = None
     executed = []
     requests = []
 
@@ -33,6 +36,8 @@ class Agent:
     def command(self, name, body=None):
         page = self.state["page"]
         if name == "predict":
+            if self.refresh_url:
+                page = self.state["page"] = {**page, "url": self.refresh_url, "fingerprint": "refreshed"}
             self.state["decision"] = choose(page, self.goal, self.state["history"])
         else:
             assert body["fingerprint"] == page["fingerprint"]
@@ -44,6 +49,8 @@ class Agent:
                 self.state["history"].append({"text": "typed history stays local"})
 
     def evaluate(self, expr):
+        if expr.startswith("((url, nodes) => {"):
+            return {"url": self.live_url or self.state["page"]["url"], "labels": self.labels}
         return self.state["page"]["title"]
 
     def __enter__(self):
@@ -58,9 +65,12 @@ class OpenRouterTests(unittest.TestCase):
         Agent.executed.clear()
         Agent.requests.clear()
         Agent.actions = [
-            {"id": "e1", "kind": "click", "label": "Open reference", "value": "field stays local"},
-            {"id": "e2", "kind": "fill", "label": "Field label stays local"},
+            {"id": "e1", "node": 1, "kind": "click", "label": "Open reference", "value": ""},
+            {"id": "e2", "node": 2, "kind": "fill", "label": "Field label stays local"},
         ]
+        Agent.labels = {"1": "Open reference"}
+        Agent.refresh_url = None
+        Agent.live_url = None
         self.argv = ["--url", "https://example.org/?local-url-marker", "--goal", "Find the reference",
                      "--allow-hosts", "example.org", "--expect", "Public reference", "--json",
                      "--cdp", "ws://127.0.0.1:1/devtools/browser/test"]
@@ -91,7 +101,7 @@ class OpenRouterTests(unittest.TestCase):
                 contextlib.redirect_stdout(out):
             code = runner.main([*self.argv, "--decision-provider", "openrouter"])
         lines = out.getvalue().splitlines()
-        return code, json.loads(lines[-1]) if code in (0, 4) else None
+        return code, json.loads(lines[-1]) if code in (0, 4, 5) else None
 
     def test_cli_exposes_opt_in(self):
         self.assertIn("--decision-provider", runner.build_parser().format_help())
@@ -122,6 +132,7 @@ class OpenRouterTests(unittest.TestCase):
                 else:
                     self.argv[3] = "Find the reference"
                     Agent.actions[0]["label"] = "Reveal access token"
+                    Agent.labels["1"] = "Reveal access token"
                 code, _ = self.run_openrouter()
                 self.assertEqual(code, 4)
         self.send.assert_not_called()
@@ -129,9 +140,52 @@ class OpenRouterTests(unittest.TestCase):
 
     def test_singleton_label_is_available_for_operation_choice_but_scrubbed(self):
         Agent.actions[0]["label"] = "See person@example.org"
+        Agent.labels["1"] = "See person@example.org"
         self.assertEqual(self.run_openrouter()[0], 0)
         self.assertEqual(Agent.requests[0]["state"]["targets"], {"CLICK": {"e1": "See [email]"}})
         self.assertNotIn("click_target", Agent.requests[0]["questions"])
+
+    def test_stock_field_labels_never_enter_any_choice_head(self):
+        Agent.actions.extend([
+            {"id": "e3", "node": 2, "kind": "click", "role": "textbox", "label": "Open draft marker",
+             "value": "draft marker"},
+            {"id": "e4", "node": 3, "kind": "click", "role": "textbox", "label": "Open textarea marker",
+             "value": "textarea marker"},
+            {"id": "e5", "node": 4, "kind": "select", "role": "combobox",
+             "label": "selected option marker Other → Other", "current_value": "selected option marker",
+             "value": "other"},
+            {"id": "e6", "node": 5, "kind": "click", "role": "button", "label": "Open spoofed marker",
+             "value": "spoofed marker"},
+        ])
+        code, _ = self.run_openrouter()
+        self.assertTrue(self.send.called)
+        self.assertFalse(any(b" marker" in call.args[0] for call in self.send.call_args_list),
+                         "stock value-derived label entered the decision request")
+        self.assertEqual(code, 0)
+        self.assertEqual(Agent.executed, ["e1"])
+
+    def test_refreshed_out_of_allowlist_observation_cannot_reach_provider(self):
+        Agent.refresh_url = "https://escapes.example.net/"
+        code, result = self.run_openrouter()
+        self.send.assert_not_called()
+        self.assertEqual(code, 5)
+        self.assertEqual(result["stop_reason"], "allowlist")
+        self.assertEqual(Agent.executed, [])
+
+    def test_navigation_between_refresh_and_projection_cannot_reach_provider(self):
+        Agent.live_url = "https://escapes.example.net/"
+        code, result = self.run_openrouter()
+        self.send.assert_not_called()
+        self.assertEqual(code, 5)
+        self.assertEqual(result["stop_reason"], "allowlist")
+        self.assertEqual(Agent.executed, [])
+
+    def test_unavailable_local_projection_does_not_fall_back_to_stock_labels(self):
+        Agent.labels = None
+        code, _ = self.run_openrouter()
+        self.send.assert_not_called()
+        self.assertEqual(code, 4)
+        self.assertEqual(Agent.executed, [])
 
     def test_disallowed_or_unexpected_provider_reply_cannot_act(self):
         for reply in (b'{"answers":{}}', b'{"answers":{"click_target":{}}}',
@@ -146,7 +200,8 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(Agent.executed, [])
 
     def test_multiple_targets_are_chosen_by_the_provider(self):
-        Agent.actions.append({"id": "e3", "kind": "click", "label": "Other reference"})
+        Agent.actions.append({"id": "e3", "node": 3, "kind": "click", "label": "Other reference"})
+        Agent.labels["3"] = "Other reference"
 
         def reply(body, headers, timeout):
             payload = json.loads(self.reply(body, headers, timeout))

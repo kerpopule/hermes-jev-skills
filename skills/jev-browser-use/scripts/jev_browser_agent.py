@@ -429,6 +429,10 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+class _LeftAllowlist(Exception):
+    pass
+
+
 def run_agent(agent, *, allow, expect, max_ticks):
     """Exercise the real predict/act boundary, retaining failed execution evidence.
 
@@ -462,6 +466,10 @@ def run_agent(agent, *, allow, expect, max_ticks):
                     stop_reason = 'allowlist'
                     break
                 agent.command('act', {'fingerprint': agent.state['page']['fingerprint']})
+            except _LeftAllowlist:
+                left_allowlist = True
+                stop_reason = 'allowlist'
+                break
             except Exception as exc:
                 if type(exc).__name__ != 'StalePage':
                     raise
@@ -562,8 +570,13 @@ def main(argv: list[str] | None = None) -> int:
         if not key:
             print("FAIL: no OpenRouter credential. Run `jev setup-key --provider openrouter`.")
             return 2
+
+        def check_host(url):
+            if not host_allowed(url, allow):
+                raise _LeftAllowlist
+
         try:
-            Agent = browser_ultrafast.openrouter_agent(Agent, key)
+            Agent = browser_ultrafast.openrouter_agent(Agent, key, check_host)
         except (AttributeError, OSError, TypeError, ValueError):
             print("FAIL: this Ultrafast chooser is not supported for OpenRouter. See the browser skill.")
             return 2

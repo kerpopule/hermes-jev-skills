@@ -4,7 +4,7 @@
 
 ## 0.27.0
 
-- Add opt-in OpenRouter Decisions support to the Jev Ultrafast wrapper for public pages without typing. Keep the TypeSafe and text-helper defaults unchanged; stop on incompatible Ultrafast builds or invalid decisions.
+- Add opt-in OpenRouter Decisions support to the Jev Ultrafast wrapper for public pages without typing. Send only direct text from plain links and buttons, not labels synthesized from editable controls or dropdowns, and recheck the observed host before sending. Keep the TypeSafe and text-helper defaults unchanged; stop on incompatible Ultrafast builds or invalid decisions.
 
 ## 0.26.0 (2026-12-24)
 

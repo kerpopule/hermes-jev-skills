@@ -51,10 +51,13 @@ the environment. This sends Jev choices to OpenRouter's Decisions API, not chat 
 It does not need a TypeSafe key and it cannot type: the text helper is never configured or called.
 Without the flag, the TypeSafe chooser and text helper are unchanged, even if an OpenRouter key is present.
 
-Only the goal, title and short action labels with local IDs are sent after a local privacy check.
-No raw page body, page URL, field values, screenshots or action history are sent by this mode.
-Redaction is not a test that a page is public: do not use this on signed-in or private pages.
-Allowlist checks, the tick budget and independent verification still apply; a bad response stops the run.
+Only the goal, title and short direct text from observed plain links and buttons with local IDs
+are sent after a local privacy check. Ultrafast's synthesized labels are not sent: editable
+controls, dropdown choices and controls without eligible direct text are not offered. No raw
+page body, page URL, field values, screenshots or action history are sent by this mode. Redaction
+is not a test that a page is public: do not use this on signed-in or private pages.
+The runner checks the host of the refreshed observation and of the label read before contacting
+OpenRouter. The tick budget and independent verification still apply; a bad response stops the run.
 This mode requires the stock `Agent.command` contract verified at Ultrafast commit
 `86e0096bf086cc327dccfc365e6cf06af38ac7e6`. An incompatible checkout is refused before a browser
 starts; it does not fall back to TypeSafe or override the installed Ultrafast source.
