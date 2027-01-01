@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.27.0 (development candidate)
+
+- Add opt-in Hermes `workflow_mode: runner` guidance for safe, bounded multi-step desktop and browser tasks. Default guidance and search ranking are unchanged; no new runner, interception hook or permission is added.
+
 ## 0.26.0 (2026-12-24)
 
 Released by the daily Jev steward: 27 commit(s) on main since v0.25.3.

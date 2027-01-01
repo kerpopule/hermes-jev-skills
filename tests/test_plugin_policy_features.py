@@ -32,8 +32,10 @@ def load_plugin():
 
 
 class FakeContext:
-    def __init__(self):
-        self.tools, self.hooks, self.commands = {}, {}, {}
+    def __init__(self, **settings):
+        self.tools, self.hooks, self.commands, self.prompts = {}, {}, {}, {}
+        self.middleware = {}
+        self.settings = settings
 
     def register_tool(self, name, toolset, handler, schema):
         self.tools[name] = handler
@@ -42,16 +44,16 @@ class FakeContext:
         self.hooks[name] = fn
 
     def register_middleware(self, name, fn):
-        pass
+        self.middleware[name] = fn
 
     def register_command(self, name, fn, **_):
         self.commands[name] = fn
 
-    def register_system_prompt_section(self, *args, **kwargs):
-        pass
+    def register_system_prompt_section(self, name, content, *, max_chars):
+        self.prompts[name] = (content, max_chars)
 
     def get_config(self, name, default=None):
-        return default
+        return self.settings.get(name, default)
 
 
 class Registration(TempHome):
@@ -67,6 +69,40 @@ class Registration(TempHome):
         # ...and so are the seams the plugin already had: web screening, skill feedback, routing.
         for hook in ("pre_llm_call", "transform_llm_output", "transform_tool_result", "post_tool_call"):
             self.assertIn(hook, ctx.hooks)
+
+    def test_unknown_workflow_settings_keep_default_guidance(self):
+        plugin = load_plugin()
+        default = FakeContext()
+        plugin.register(default)
+        rule, _ = default.prompts["hermes-jev"]
+        self.assertIn("jev_choose_action to pick each GUI or browser step", rule)
+        for value in ("legacy", "unknown", True, {"mode": "runner"}, None):
+            with self.subTest(value=value):
+                ctx = FakeContext(workflow_mode=value)
+                plugin.register(ctx)
+                self.assertEqual(ctx.prompts, default.prompts)
+        ctx = FakeContext()
+        with mock.patch.object(ctx, "get_config", side_effect=OSError):
+            plugin.register(ctx)
+        self.assertEqual(ctx.prompts, default.prompts)
+
+    def test_runner_mode_changes_guidance_not_registrations(self):
+        plugin = load_plugin()
+        default, opt_in = FakeContext(), FakeContext(workflow_mode="runner")
+        with mock.patch.object(plugin.route, "load_config", return_value={"escalation": {"enabled": True}}):
+            plugin.register(default)
+            plugin.register(opt_in)
+        self.assertEqual(opt_in.tools.keys(), default.tools.keys())
+        self.assertEqual(opt_in.hooks, default.hooks)
+        self.assertEqual(opt_in.commands, default.commands)
+        self.assertEqual(opt_in.middleware, default.middleware)
+        rule, limit = opt_in.prompts["hermes-jev"]
+        self.assertLessEqual(len(rule), limit)
+        self.assertNotIn("jev_choose_action to pick each GUI or browser step", rule)
+        for phrase in ("prefer a documented Jev runner", "native/direct", "step budget",
+                       "independently verify", "signed-in session", "approval",
+                       "jev_search after any web search", "`jev+local`", "jev_escalate"):
+            self.assertIn(phrase, rule)
 
     def test_old_and_new_switches_share_one_command(self):
         plugin = load_plugin()

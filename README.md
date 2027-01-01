@@ -103,6 +103,21 @@ The `hermes-jev` plugin uses only public plugin seams (`pre_llm_call`, `transfor
 
 A plugin can swap the model, not the provider connection. On OpenRouter that still covers every vendor. If you run `/model` yourself, your choice wins.
 
+### Optional desktop and browser workflow guidance
+
+Set `workflow_mode` to `runner` in `hermes plugins config hermes-jev` (the profile setting is
+`plugins.entries.hermes-jev.settings.workflow_mode`). Reload the plugin and start a new session
+to pick up the prompt change. `legacy` is the default; an unrecognized setting also keeps the
+existing guidance. Search ranking is the same in both modes.
+
+`runner` prefers the documented [desktop](skills/jev-computer-use/SKILL.md) or
+[browser](skills/jev-browser-use/SKILL.md) runner for safe, non-sensitive multi-step tasks when
+it is installed and supports the target and session. Otherwise prefer permitted native tools or
+direct reads. The plugin changes guidance only: `jev_choose_action` picks a prevalidated action
+ID; a separate runner or tool acts. Nothing is installed, dispatched, or intercepted by this setting.
+Keep explicit Jev, browser, and signed-in session requirements, fleet rules, privacy gates and
+approvals. A runner stop is not permission to retry by another method.
+
 ### Every model you have
 
 ```bash

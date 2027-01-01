@@ -15,6 +15,12 @@ You stay the planner and the hands. Jev is only the fast "which one next?" in th
 
 Web pages belong to `jev-browser-use`. This skill is for desktop apps and OS surfaces, driven through whatever computer-use driver you have (CUA Driver over MCP, the platform's native computer-use tool, an accessibility bridge).
 
+With the Hermes plugin's opt-in `workflow_mode: runner` guidance, prefer a documented runner
+below only for safe, non-sensitive multi-step work and only when its driver supports the target.
+Bound the app/window and steps and verify the result. Otherwise use permitted native/direct tools;
+if Jev is required, use the permitted Jev path or report a blocker. No new platform support or
+permission comes from this setting. Do not route around a runner stop or approval.
+
 ## First choice on a Mac: Co-Agent does the loop for you
 
 If Co-Agent is installed (its engine answers on `http://127.0.0.1:8792`), let it drive.

@@ -11,11 +11,18 @@ metadata:
 
 # Browser use with Jev
 
-If a plain HTTP fetch can read it, fetch it and leave the browser alone. This skill is for pages that need interaction.
+If no method was requested and a plain HTTP fetch can read it, fetch it and leave the browser alone.
+Keep explicit browser, Jev and signed-in session requirements: a fresh profile or HTTP fetch is
+not a substitute for the requested method or session.
 
 Jev never writes selectors, code or coordinates. It picks one operation and one target from the list of elements your browser tool observed. There are two ways to run it.
 
-## A. Your own browser tool + `jev choose` (works everywhere)
+With the Hermes plugin's opt-in `workflow_mode: runner` guidance, prefer path B for safe,
+non-sensitive multi-step work only when installed and supported for the target and session. Use
+an allowlist, tick budget and independent verification. Otherwise use permitted native/direct tools,
+or path A when Jev is required and that path is permitted. Do not bypass a runner stop or approval.
+
+## A. Your own browser tool + `jev choose`
 
 Same loop as `jev-computer-use`, with page elements as regions:
 
