@@ -13,6 +13,8 @@ from unittest.mock import patch
 from jevkit import client
 from test_browser_runner import runner
 
+SNAPSHOT_FIXTURE = "null"
+
 
 def choose(*args):
     raise AssertionError("stock TypeSafe chooser must not be called")
@@ -23,6 +25,8 @@ class Agent:
     labels = {}
     refresh_url = None
     live_url = None
+    live_marker = "observed"
+    live_guards = None
     executed = []
     requests = []
 
@@ -30,7 +34,8 @@ class Agent:
         self.goal = goal
         self.browser = self
         self.state = {"page": {"url": url, "title": "Public reference", "text": "body stays local",
-                               "actions": self.actions, "fingerprint": "fixture"},
+                               "actions": self.actions, "fingerprint": "fixture", "marker": "observed",
+                               "guards": {str(a["node"]): [a["node"], "fixture"] for a in self.actions}},
                       "status": "ready", "history": [], "text_calls": []}
 
     def command(self, name, body=None):
@@ -49,8 +54,10 @@ class Agent:
                 self.state["history"].append({"text": "typed history stays local"})
 
     def evaluate(self, expr):
-        if expr.startswith("((url, nodes) => {"):
-            return {"url": self.live_url or self.state["page"]["url"], "labels": self.labels}
+        if expr.startswith("((url, nodes"):
+            return {"url": self.live_url or self.state["page"]["url"], "labels": self.labels,
+                    "marker": self.live_marker, "guards": self.state["page"]["guards"]
+                    if self.live_guards is None else self.live_guards}
         return self.state["page"]["title"]
 
     def __enter__(self):
@@ -71,13 +78,16 @@ class OpenRouterTests(unittest.TestCase):
         Agent.labels = {"1": "Open reference"}
         Agent.refresh_url = None
         Agent.live_url = None
+        Agent.live_marker = "observed"
+        Agent.live_guards = None
         self.argv = ["--url", "https://example.org/?local-url-marker", "--goal", "Find the reference",
                      "--allow-hosts", "example.org", "--expect", "Public reference", "--json",
                      "--cdp", "ws://127.0.0.1:1/devtools/browser/test"]
         self.addCleanup(patch.stopall)
         self.env = patch.dict(os.environ, {"OPENROUTER_API_KEY": "fixture", "TYPESAFE_MODEL": "not-this-model",
                                           "TYPESAFE_BASE_URL": "https://unused.example.org"}, clear=True).start()
-        patch.dict(sys.modules, {"jev_ultrafast": types.SimpleNamespace(Agent=Agent)}).start()
+        patch.dict(sys.modules, {"jev_ultrafast": types.SimpleNamespace(Agent=Agent),
+                                 "jev_ultrafast.browser": types.SimpleNamespace(READ_STATE=SNAPSHOT_FIXTURE)}).start()
         self.keychain = patch.object(runner, "keychain_get", return_value=None).start()
         patch.object(runner, "text_model_config", return_value={}).start()
         patch.object(client.keystore, "_from_keychain", return_value=None).start()
@@ -93,11 +103,13 @@ class OpenRouterTests(unittest.TestCase):
         return json.dumps({"answers": {"operation": {"type": "choice", "choice": pick,
                            "confidence": 1.0, "probabilities": {k: float(k == pick) for k in criteria}}}}).encode()
 
-    def run_openrouter(self, *, compatible=True):
+    def run_openrouter(self, *, compatible=True, compatible_snapshot=True):
         from jevkit import browser_ultrafast
         out = io.StringIO()
         fingerprint = hashlib.sha256(inspect.getsource(Agent.command).encode()).hexdigest()
+        snapshot = hashlib.sha256(SNAPSHOT_FIXTURE.encode()).hexdigest() if compatible_snapshot else ""
         with patch.object(browser_ultrafast, "_COMMAND_SHA256", fingerprint if compatible else ""), \
+                patch.object(browser_ultrafast, "_SNAPSHOT_SHA256", snapshot), \
                 contextlib.redirect_stdout(out):
             code = runner.main([*self.argv, "--decision-provider", "openrouter"])
         lines = out.getvalue().splitlines()
@@ -187,6 +199,21 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(code, 4)
         self.assertEqual(Agent.executed, [])
 
+    def test_same_url_marker_change_refuses_before_request(self):
+        Agent.live_marker = "changed"
+        Agent.labels = {"1": "hidden marker"}
+        code, result = self.run_openrouter()
+        self.assertFalse(self.send.called, "changed same-URL projection reached transport")
+        self.assertEqual(code, 4)
+        self.assertEqual(result["steps"], 0)
+
+    def test_changed_link_guard_refuses_even_with_unchanged_marker(self):
+        Agent.live_guards = {"1": [1, "changed destination"]}
+        code, result = self.run_openrouter()
+        self.send.assert_not_called()
+        self.assertEqual(code, 4)
+        self.assertEqual(result["steps"], 0)
+
     def test_disallowed_or_unexpected_provider_reply_cannot_act(self):
         for reply in (b'{"answers":{}}', b'{"answers":{"click_target":{}}}',
                       b'{"answers":{"operation":{"type":"choice","choice":"TYPE_TEXT",'
@@ -227,6 +254,7 @@ class OpenRouterTests(unittest.TestCase):
         with patch.object(runner, "start_owned_browser") as start:
             self.argv = self.argv[:-2]
             self.assertEqual(self.run_openrouter(compatible=False)[0], 2)
+            self.assertEqual(self.run_openrouter(compatible_snapshot=False)[0], 2)
         start.assert_not_called()
         self.send.assert_not_called()
 

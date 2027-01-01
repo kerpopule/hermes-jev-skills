@@ -576,9 +576,10 @@ def main(argv: list[str] | None = None) -> int:
                 raise _LeftAllowlist
 
         try:
-            Agent = browser_ultrafast.openrouter_agent(Agent, key, check_host)
-        except (AttributeError, OSError, TypeError, ValueError):
-            print("FAIL: this Ultrafast chooser is not supported for OpenRouter. See the browser skill.")
+            from jev_ultrafast.browser import READ_STATE
+            Agent = browser_ultrafast.openrouter_agent(Agent, key, check_host, READ_STATE)
+        except (AttributeError, ImportError, OSError, TypeError, ValueError):
+            print("FAIL: this Ultrafast chooser or snapshot is not supported for OpenRouter. See the browser skill.")
             return 2
 
     owned = None
