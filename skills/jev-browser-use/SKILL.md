@@ -57,8 +57,11 @@ control or ARIA markup are not offered. No Ultrafast synthesized labels, raw pag
 field values, screenshots or action history are sent by this mode. Redaction is not a test that
 a page is public: do not use this on signed-in or private pages.
 The runner checks the host of the refreshed observation and of the label read. It refuses to
-send if a fresh snapshot or link guard disagrees with the observation. The tick budget and
-independent verification still apply; a bad response stops the run.
+send if a fresh snapshot or link guard disagrees with the observation. After a link choice, it
+rechecks the link and opens the previously observed, allowlisted URL directly instead of clicking
+the DOM. Link URLs stay local. This bypasses click handlers, not redirects, destination scripts,
+or side effects of loading a URL. Use only authorized navigation; the allowlist is not a network
+sandbox. The tick budget and independent verification still apply.
 This mode requires the stock `Agent.command` and `snapshot.js` verified at Ultrafast commit
 `86e0096bf086cc327dccfc365e6cf06af38ac7e6`. An incompatible checkout is refused before a browser
 starts; it does not fall back to TypeSafe or override the installed Ultrafast source.

@@ -571,9 +571,11 @@ def main(argv: list[str] | None = None) -> int:
             print("FAIL: no OpenRouter credential. Run `jev setup-key --provider openrouter`.")
             return 2
 
-        def check_host(url):
-            if not host_allowed(url, allow):
+        def check_host(url, *, required=True):
+            allowed = host_allowed(url, allow)
+            if required and not allowed:
                 raise _LeftAllowlist
+            return allowed
 
         try:
             from jev_ultrafast.browser import READ_STATE

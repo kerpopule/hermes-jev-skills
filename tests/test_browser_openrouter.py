@@ -28,6 +28,9 @@ class Agent:
     live_marker = "observed"
     live_guards = None
     executed = []
+    native_inputs = []
+    navigated = []
+    hrefs = {}
     requests = []
 
     def __init__(self, url, goal):
@@ -50,15 +53,27 @@ class Agent:
             if choice == "DONE":
                 self.state["status"] = "done"
             else:
+                self.browser.act(next(a for a in page["actions"] if a["id"] == choice), page)
                 self.executed.append(choice)
                 self.state["history"].append({"text": "typed history stays local"})
 
     def evaluate(self, expr):
         if expr.startswith("((url, nodes"):
-            return {"url": self.live_url or self.state["page"]["url"], "labels": self.labels,
+            return {"url": self.live_url or self.state["page"]["url"], "labels": self.labels, "hrefs": self.hrefs,
                     "marker": self.live_marker, "guards": self.state["page"]["guards"]
                     if self.live_guards is None else self.live_guards}
         return self.state["page"]["title"]
+
+    def fresh(self, page, action=None):
+        return True  # Stock fresh can remain true after ARIA or event-handler edits.
+
+    def act(self, action, page, text=None):
+        self.native_inputs.append(action["id"])
+
+    def call(self, method, *, url):
+        assert method == "Page.navigate"
+        self.navigated.append(url)
+        return {"frameId": "fixture"}
 
     def __enter__(self):
         return self
@@ -71,11 +86,14 @@ class OpenRouterTests(unittest.TestCase):
     def setUp(self):
         Agent.executed.clear()
         Agent.requests.clear()
+        Agent.native_inputs.clear()
+        Agent.navigated.clear()
         Agent.actions = [
             {"id": "e1", "node": 1, "kind": "click", "label": "Open reference", "value": ""},
             {"id": "e2", "node": 2, "kind": "fill", "label": "Field label stays local"},
         ]
         Agent.labels = {"1": "Open reference"}
+        Agent.hrefs = {"1": "https://example.org/reference"}
         Agent.refresh_url = None
         Agent.live_url = None
         Agent.live_marker = "observed"
@@ -123,6 +141,8 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(result["verified"])
         self.assertEqual(Agent.executed, ["e1"])
+        self.assertEqual(Agent.native_inputs, [])
+        self.assertEqual(Agent.navigated, ["https://example.org/reference"])
         self.assertEqual(result["text_calls"], 0)
         self.assertNotIn("TYPESAFE_API_KEY", os.environ)
         self.assertNotIn("TEXT_MODEL_API_KEY", os.environ)
@@ -135,6 +155,7 @@ class OpenRouterTests(unittest.TestCase):
             self.assertEqual(set(request["questions"]["operation"]["criteria"]), {"DONE", "BLOCKED", "CLICK"})
             self.assertNotIn("stays local", json.dumps(request))
             self.assertNotIn("local-url-marker", json.dumps(request))
+            self.assertNotIn("https://example.org/reference", json.dumps(request))
 
     def test_openrouter_refuses_sensitive_goal_and_labels_without_a_request(self):
         for field in ("goal", "label"):
@@ -214,6 +235,48 @@ class OpenRouterTests(unittest.TestCase):
         self.assertEqual(code, 4)
         self.assertEqual(result["steps"], 0)
 
+    def test_pending_decision_loses_link_eligibility_without_dispatch(self):
+        def reply(*args):
+            response = self.reply(*args)
+            Agent.labels = {}  # Newly added popup attribute, absent from stock freshness fields.
+            return response
+
+        self.send.side_effect = reply
+        code, result = self.run_openrouter()
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(Agent.native_inputs, [])
+        self.assertEqual(Agent.navigated, [])
+        self.assertEqual(code, 4)
+        self.assertEqual(result["steps"], 0)
+
+    def test_resolved_destination_change_is_not_followed(self):
+        def reply(*args):
+            response = self.reply(*args)
+            Agent.hrefs["1"] = "https://example.org/changed"
+            return response
+
+        self.send.side_effect = reply
+        self.assertEqual(self.run_openrouter()[0], 4)
+        self.assertEqual(Agent.navigated, [])
+        self.assertEqual(Agent.native_inputs, [])
+
+    def test_unapproved_destination_is_not_offered(self):
+        def reply(body, *_args):
+            wire = json.loads(body)
+            criteria = wire["questions"]["operation"]["criteria"]
+            self.assertNotIn("CLICK", criteria)
+            self.assertNotIn("Open reference", json.dumps(wire))
+            return json.dumps({"answers": {"operation": {"type": "choice", "choice": "DONE", "confidence": 1,
+                               "probabilities": {k: int(k == "DONE") for k in criteria}}}}).encode()
+
+        self.send.side_effect = reply
+        for href in ("https://other.example.net/reference", "https://fixture@example.org/reference"):
+            with self.subTest(href=href):
+                Agent.hrefs["1"] = href
+                self.assertEqual(self.run_openrouter()[0], 0)
+        self.assertEqual(Agent.navigated, [])
+        self.assertEqual(Agent.native_inputs, [])
+
     def test_disallowed_or_unexpected_provider_reply_cannot_act(self):
         for reply in (b'{"answers":{}}', b'{"answers":{"click_target":{}}}',
                       b'{"answers":{"operation":{"type":"choice","choice":"TYPE_TEXT",'
@@ -229,6 +292,7 @@ class OpenRouterTests(unittest.TestCase):
     def test_multiple_targets_are_chosen_by_the_provider(self):
         Agent.actions.append({"id": "e3", "node": 3, "kind": "click", "label": "Other reference"})
         Agent.labels["3"] = "Other reference"
+        Agent.hrefs["3"] = "https://example.org/other"
 
         def reply(body, headers, timeout):
             payload = json.loads(self.reply(body, headers, timeout))
@@ -268,10 +332,12 @@ class OpenRouterTests(unittest.TestCase):
         self.env["TYPESAFE_API_KEY"] = "fixture"
         self.env["TEXT_MODEL"] = "original-text-model"
         self.env["JEV_PROVIDER"] = "openrouter"
-        with patch(f"{__name__}.choose", return_value={"choice": "DONE"}) as stock, \
+        with patch(f"{__name__}.choose", side_effect=[{"choice": "e1"}, {"choice": "DONE"}]) as stock, \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(runner.main(self.argv), 0)
-        stock.assert_called_once()
+        self.assertEqual(stock.call_count, 2)
+        self.assertEqual(Agent.native_inputs, ["e1"])
+        self.assertEqual(Agent.navigated, [])
         self.assertEqual(os.environ["TEXT_MODEL"], "original-text-model")
         self.assertIn("TEXT_MODEL_API_KEY", os.environ)
         self.send.assert_not_called()

@@ -5,6 +5,7 @@ import json
 import re
 from functools import partial
 from types import FunctionType
+from urllib.parse import urlsplit
 
 from . import client, privacy
 
@@ -16,7 +17,7 @@ _CONTROLS = {"scroll_down": ("scroll", "Scroll down"), "scroll_up": ("scroll", "
 
 # Refresh and project in one DOM task, without reading vendor accessible names into the label table.
 _CLICK_LABELS = r'''((url, nodes, snapshot) => {
-    const live = location.href, labels = {}, guards = {};
+    const live = location.href, labels = {}, guards = {}, hrefs = {};
     if (live !== url) return {url: live, labels: null};
     const page = snapshot(), cache = window.__jevFast?.nodes;
     if (!page || !(cache instanceof Map)) return {url: live, labels: null};
@@ -45,9 +46,10 @@ _CLICK_LABELS = r'''((url, nodes, snapshot) => {
         if (label.trim()) {
             labels[id] = label.trim();
             guards[id] = page.guards[id];
+            hrefs[id] = node.href;
         }
     }
-    return {url: page.url, marker: page.marker, labels, guards};
+    return {url: page.url, marker: page.marker, labels, guards, hrefs};
 })'''
 
 
@@ -57,7 +59,25 @@ def _public_text(value, limit):
     return privacy.redact(value, limit=limit)
 
 
-def _choose(page, goal, _history, *, api_key, check_host, evaluate, snapshot):
+def _project(page, nodes, *, check_host, evaluate, snapshot):
+    url = page["url"]
+    view = evaluate(f"{_CLICK_LABELS}({json.dumps(url)}, {json.dumps(list(nodes))}, () => {snapshot})")
+    check_host(view["url"])
+    if view["url"] != url or view.get("marker") != page["marker"] or not isinstance(view["labels"], dict):
+        raise ValueError("Could not match browser labels to the observed page")
+    for node in view["labels"]:
+        if view["guards"][node] != page["guards"][node]:
+            raise ValueError("Browser link changed since observation")
+    return view
+
+
+def _navigation_allowed(url, check_host):
+    parsed = urlsplit(url)
+    return (parsed.scheme in ("http", "https") and parsed.username is None and parsed.password is None
+            and check_host(url, required=False))
+
+
+def _choose(page, goal, _history, *, api_key, check_host, evaluate, snapshot, selected_links):
     url = page["url"]
     check_host(url)  # Ultrafast may have refreshed the page inside predict.
     operations = {"DONE": "The goal is visibly satisfied", "BLOCKED": "No offered action can progress"}
@@ -80,19 +100,15 @@ def _choose(page, goal, _history, *, api_key, check_host, evaluate, snapshot):
         else:
             raise ValueError("Unsupported browser action")
 
-    view = evaluate(f"{_CLICK_LABELS}({json.dumps(url)}, {json.dumps(list(clicks.values()))}, () => {snapshot})")
-    check_host(view["url"])
-    if view["url"] != url or view.get("marker") != page["marker"] or not isinstance(view["labels"], dict):
-        raise ValueError("Could not match browser labels to the observed page")
-    targets = {}
+    view = _project(page, clicks.values(), check_host=check_host, evaluate=evaluate, snapshot=snapshot)
+    targets, destinations = {}, {}
     for action_id, node in clicks.items():
         node_id = str(node)
-        if node_id in view["labels"]:
-            if view["guards"][node_id] != page["guards"][node_id]:
-                raise ValueError("Browser link changed since observation")
+        if node_id in view["labels"] and _navigation_allowed(view["hrefs"][node_id], check_host):
             targets[action_id] = _public_text(view["labels"][node_id], 200)
+            destinations[action_id] = (node, view["labels"][node_id], view["hrefs"][node_id])
     if targets:
-        operations["CLICK"] = "Choose an observed plain link"
+        operations["CLICK"] = "Follow an observed plain link by URL"
     # The operation head sees the labels even when a target head is locally deterministic.
     state = {"goal": _public_text(goal, 2000), "title": _public_text(page["title"], 200),
              "targets": {"CLICK": targets} if targets else {}}
@@ -114,6 +130,7 @@ def _choose(page, goal, _history, *, api_key, check_host, evaluate, snapshot):
             picked = reply["answers"]["click_target"]
             choice = target = picked["choice"]
             probabilities = picked["probabilities"]
+        selected_links[choice] = destinations[choice]
     else:
         target = None
         choice = controls.get(operation, operation)
@@ -129,13 +146,38 @@ def openrouter_agent(agent_type, api_key, check_host, snapshot):
             or hashlib.sha256(snapshot.encode()).hexdigest() != _SNAPSHOT_SHA256):
         raise ValueError("Unsupported Ultrafast chooser or snapshot contract")
 
-    # Stock Ultrafast has no injection hook. Bind only its vetted chooser, not its shared HTTP helper.
+    # Keep stock predict/act and receipts. Substitute the chooser and the link dispatch on this instance only.
     class OpenRouterAgent(agent_type):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._selected_links = {}
+            self.browser.act = partial(self._act_openrouter, self.browser.act)
+
+        def _act_openrouter(self, stock_act, action, page, text=None):
+            if action["id"] in _CONTROLS and action["kind"] == _CONTROLS[action["id"]][0] and text is None:
+                return stock_act(action, page, text=text)
+            selected = self._selected_links.pop(action["id"], None)
+            if action["kind"] != "click" or text is not None or selected is None:
+                raise ValueError("No eligible link navigation")
+            node, label, href = selected
+            check_host(page["url"])
+            if action["node"] != node or not self.browser.fresh(page, action):
+                raise ValueError("Browser link changed before navigation")
+            view = _project(page, [node], check_host=check_host, evaluate=self.browser.evaluate, snapshot=snapshot)
+            key = str(node)
+            if view["labels"].get(key) != label or view["hrefs"].get(key) != href:
+                raise ValueError("Browser link is no longer eligible for navigation")
+            check_host(href)
+            result = self.browser.call("Page.navigate", url=href)
+            if result.get("errorText") or result.get("isDownload"):
+                raise ValueError("Browser did not complete a normal link navigation")
+
         def command(self, name, body=None):
             if name != "predict":
                 return command(self, name, body)
+            self._selected_links.clear()
             choose = partial(_choose, api_key=api_key, check_host=check_host, evaluate=self.browser.evaluate,
-                             snapshot=snapshot)
+                             snapshot=snapshot, selected_links=self._selected_links)
             predict = FunctionType(command.__code__, {**command.__globals__, "choose": choose},
                                    command.__name__, command.__defaults__)
             return predict(self, name, body)
