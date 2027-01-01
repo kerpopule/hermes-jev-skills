@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.26.1
+
+- Fix the bundled GUI runner on newer Cua Driver builds on Linux and macOS: select the legacy MCP tool surface, request structured accessibility elements when advertised, and keep compatibility with older drivers. The standard permission mode is unchanged.
+
 ## 0.26.0 (2026-12-24)
 
 Released by the daily Jev steward: 27 commit(s) on main since v0.25.3.

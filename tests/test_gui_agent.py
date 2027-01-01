@@ -969,6 +969,31 @@ class MissingDriverTests(unittest.TestCase):
         self.assertIn("did not answer the MCP handshake", printed)
 
 
+@unittest.skipIf(os.name == "nt", "the fake Cua CLI uses a POSIX shebang")
+class DriverCompatibilityTests(unittest.TestCase):
+    def test_negotiates_cua_cli_and_accessibility_format(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "cua-driver"
+            fixture = REPO / "tests" / "fixtures" / "cua_driver_mcp.py"
+            binary.write_text("#!/usr/bin/env python3\n" + fixture.read_text())
+            binary.chmod(0o700)
+            for mode, platform in (("linux", "linux"), ("mac", "darwin"),
+                                   ("mac-no-direct", "darwin"),
+                                   ("no-tree-format", "linux"), ("old", "darwin"),
+                                   ("no-help", "darwin")):
+                with self.subTest(mode=mode), mock.patch.object(gui.sys, "platform", platform), \
+                        mock.patch.dict(os.environ, {"JEV_TEST_CUA_MODE": mode}):
+                    try:
+                        driver = gui.Driver(str(binary))
+                    except gui.DriverError as exc:
+                        self.fail(str(exc))
+                    try:
+                        state = gui.observe(driver, 1, 2, "fixture")
+                        self.assertEqual(state["elements"][0]["element_token"], "fixture:1")
+                    finally:
+                        driver.stop()
+
+
 SELECTED_STATE = {"window_title": "", "elements": [
     {"element_index": 1, "parent_index": 0, "role": "AXOutline"},
     {"element_index": 2, "parent_index": 1, "role": "AXRow", "selected": True},

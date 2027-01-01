@@ -136,6 +136,12 @@ table stays inside the 32-candidate contract once `reobserve` and `abstain` are 
 If the driver binary is missing or does not speak MCP, the runner prints one `FAIL:` line and
 exits 2. Set `CUA_DRIVER_BIN` or install the driver; do not retry the same command.
 
+The runner detects Cua Driver's MCP flags automatically. It uses the legacy tool surface
+on newer builds, with a direct runtime on macOS when supported. On macOS, direct mode
+uses the launching process's normal system permissions; it does not bypass approvals.
+The runner requests structured accessibility elements when the driver advertises them
+and keeps the original launch and observation behavior for older drivers.
+
 If the AX snapshot contains only window chrome and the macOS menu bar (as Epic Games
 Launcher can), the runner now stops with `no interactive elements observed` rather than
 asking Jev to click a global menu item. This is a *safe stop*, not proof that the app

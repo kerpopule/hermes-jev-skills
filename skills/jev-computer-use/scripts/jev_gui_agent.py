@@ -165,6 +165,23 @@ class DriverError(RuntimeError):
     """The driver could not be started. main() turns this into exit 2, not a traceback."""
 
 
+def _mcp_flags(binary: str) -> list[str]:
+    try:
+        help_result = subprocess.run([binary, "mcp", "--help"], stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, errors="replace", timeout=5)
+    except subprocess.TimeoutExpired:
+        return ["--no-daemon-relaunch"]
+    if help_result.returncode == 0:
+        flags = re.findall(r"^[ \t]*(--[\w-]+)(?=[\s=,]|$)", help_result.stdout, re.M)
+        if "--legacy-mcp" in flags:
+            # macOS otherwise proxies to CuaDriver.app; direct keeps the runtime in this process.
+            if sys.platform == "darwin" and "--direct" in flags:
+                return ["--legacy-mcp", "--direct"]
+            return ["--legacy-mcp"]
+    return ["--no-daemon-relaunch"]
+
+
 class Driver:
     """Minimal MCP stdio client for cua-driver."""
 
@@ -173,8 +190,9 @@ class Driver:
         # main(): a traceback and exit code 1, where the docstring promises "2 refused to
         # start". A caller that branches on the exit code read a missing install as a crash.
         try:
+            flags = _mcp_flags(binary)
             self.proc = subprocess.Popen(
-                [binary, "mcp", "--no-daemon-relaunch"],
+                [binary, "mcp", *flags],
                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL, text=True, bufsize=1,
             )
@@ -194,6 +212,15 @@ class Driver:
             self.stop()
             raise DriverError(f"{binary!r} started but did not answer the MCP handshake.")
         self._notify("notifications/initialized")
+        self.elements_tree = False
+        if "--legacy-mcp" in flags:
+            # Newer drivers default to Markdown; old schemas may reject tree_format.
+            tools = (self.call("tools/list", {}).get("result") or {}).get("tools", [])
+            for tool in tools:
+                if tool.get("name") == "get_window_state":
+                    prop = tool.get("inputSchema", {}).get("properties", {}).get("tree_format", {})
+                    self.elements_tree = "elements" in prop.get("enum", [])
+                    break
 
     def _send(self, obj: dict) -> None:
         assert self.proc.stdin is not None
@@ -261,6 +288,8 @@ def observe(driver: Driver, pid: int, window_id: int, session: str) -> dict:
         "pid": pid, "window_id": window_id,
         "include_screenshot": False, "max_elements": 6000,
     }
+    if getattr(driver, "elements_tree", False):
+        args["tree_format"] = "elements"
     if session:
         args["session"] = session
     res = driver.tool("get_window_state", args)
