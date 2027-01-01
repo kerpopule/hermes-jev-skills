@@ -1345,6 +1345,20 @@ _DECIDE_TOOLS = {
 
 # ── /jev ─────────────────────────────────────────────────────────────────────
 
+_SEARCH_RANKING_USAGE = "search_ranking required|optional|off [all]"
+_SEARCH_RANKING_GUIDANCE = {
+    "required": "Use jev_search after any web search to pick which results to read and which query to run next. ",
+    "optional": "For routine web searches, verify the strongest sources directly; jev_search is optional for "
+                "noisy or ambiguous results where ranking may save work. ",
+    "off": "",
+}
+
+
+def _search_ranking_mode() -> str:
+    mode = _setting("search_ranking", "required")
+    return mode if mode in _SEARCH_RANKING_GUIDANCE else "required"
+
+
 def _jev_command(raw_args: str = "") -> str:
     words = (raw_args or "").split()
     everyone = len(words) == 3 and words[2] == "all"
@@ -1359,25 +1373,30 @@ def _jev_command(raw_args: str = "") -> str:
         if switches.kill_switch(words[0]).exists():
             note += f" The kill switch {switches.kill_switch(words[0]).name} exists, so it stays off."
         return f"Jev {words[0]} = {words[1]} (effective: {switches.mode(words[0])}), {scope}.{note}"
-    if len(words) in (2, 3) and words[0] in ("routing", "skills", "notice", "screen") and words[1] in ("on", "off", "shadow") \
-            and (len(words) == 2 or everyone):
+    if len(words) in (2, 3) and (len(words) == 2 or everyone) and (
+            words[0] == "search_ranking" or
+            (words[0] in ("routing", "skills", "notice", "screen") and words[1] in ("on", "off", "shadow"))):
+        if words[0] == "search_ranking" and words[1] not in _SEARCH_RANKING_GUIDANCE:
+            return f"Usage: /jev {_SEARCH_RANKING_USAGE}"
         path = _state_path(shared=everyone)
         state = _read(path)
         state[words[0]] = words[1]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(state, indent=2), encoding="utf-8")
         scope = "the default for EVERY profile (a profile's own setting still wins)" if everyone else f"set for {_profile()}"
-        return f"Jev {words[0]} = {words[1]}, {scope}."
+        note = " Start a new session to apply the guidance." if words[0] == "search_ranking" else ""
+        return f"Jev {words[0]} = {words[1]}, {scope}.{note}"
     key = keystore.describe()
     tiers = route.load_config().get("tiers") or {}
     lines = [f"Jev key: {'present' if key['present'] else 'MISSING (run `jev setup-key` on this machine)'}",
              f"routing: {_setting('routing', 'off')} · skills: {_setting('skills', 'off')} · notice: {_setting('notice', 'off')}"
-             f" · screen: {_setting('screen', 'off')}",
+             f" · screen: {_setting('screen', 'off')} · search_ranking: {_search_ranking_mode()}",
              f"tiers configured: {', '.join(sorted(tiers)) or 'none (run `jev models suggest --write`)'}",
              "policy features: " + " · ".join(f"{name}: {info['mode']}" + (" (KILL SWITCH)" if info["kill_switch"] else "")
                                              for name, info in switches.describe().items()),
              "usage: /jev routing on|shadow|off [all] · /jev skills on|off [all] · /jev notice on|off [all]"
-             " · /jev screen on|shadow|off [all] · /jev gate off|shadow [all] · /jev decide_tools on|off [all]"
+             f" · /jev screen on|shadow|off [all] · /jev {_SEARCH_RANKING_USAGE}"
+             " · /jev gate off|shadow [all] · /jev decide_tools on|off [all]"
              " · /jev vision off|shadow [all] · /jev vision_cloud off|shadow [all]"]
     return "\n".join(lines)
 
@@ -1390,8 +1409,8 @@ _RULE_ESCALATION = (
 
 _RULE = (
     "Jev is a fast decision model available through tools. It picks, ranks and gates; it never writes. Use "
-    "jev_memory_filter after any retrieval that returns more than five passages, jev_search after any web search "
-    "to pick which results to read and which query to run next, and jev_choose_action to pick each "
+    "jev_memory_filter after any retrieval that returns more than five passages. {search_ranking}"
+    "Use jev_choose_action to pick each "
     "GUI or browser step from your own table of prevalidated actions. jev_compact_select is for cutting a transcript "
     "to a fixed size; it is not a standing step before a handoff. Never send Jev credentials, customer data or anything marked private. "
     "If a Jev tool fails open, carry on - with one exception: when jev_memory_filter or jev_search reports `screening` other than "
@@ -1427,6 +1446,11 @@ def register(ctx: Any) -> None:
             ctx.register_hook(event, _kanban_hook(feature, job))
     ctx.register_middleware("llm_request", _on_llm_request)
     ctx.register_command("jev", _jev_command, description="Jev status and switches",
-                         args_hint="[routing|skills|notice|screen on|shadow|off [all]] [gate off|shadow] [decide_tools on|off] [vision off|shadow] [vision_cloud off|shadow]")
-    rule = _RULE + (_RULE_ESCALATION if ((route.load_config().get("escalation") or {}).get("enabled")) else "")
+                         args_hint=f"[routing|skills|notice|screen on|shadow|off [all]] [{_SEARCH_RANKING_USAGE}]"
+                                   " [gate off|shadow] [decide_tools on|off] [vision off|shadow] [vision_cloud off|shadow]")
+    escalation = _RULE_ESCALATION if ((route.load_config().get("escalation") or {}).get("enabled")) else ""
+
+    def rule(_session: Mapping[str, Any]) -> str:
+        return _RULE.format(search_ranking=_SEARCH_RANKING_GUIDANCE[_search_ranking_mode()]) + escalation
+
     ctx.register_system_prompt_section("hermes-jev", rule, max_chars=1400)

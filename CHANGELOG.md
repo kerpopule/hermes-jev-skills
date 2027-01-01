@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.26.1 (unreleased)
+
+- Add independent Hermes search ranking guidance (`required` by default, `optional`, or `off`) for new sessions. Automatic web screening and explicit `jev_search` calls are unchanged.
+
 ## 0.26.0 (2026-12-24)
 
 Released by the daily Jev steward: 27 commit(s) on main since v0.25.3.

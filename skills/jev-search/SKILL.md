@@ -1,6 +1,6 @@
 ---
 name: jev-search
-description: Use after any web or API search, before opening results or spending another round. Jev picks which results to read, whether the evidence is enough, and which query to run next from ones you wrote.
+description: Rank results from a completed web or API search. Jev picks which results to read, whether the evidence is enough, and which query to run next from ones you wrote.
 version: 0.2.0
 license: MIT
 metadata:
@@ -19,6 +19,8 @@ A research turn is usually three decisions and one piece of writing:
 Those are picks and a yes/no. Jev answers them in about half a second for a fraction of a cent, and the expensive model is left to do the writing — which is the only part of this Jev cannot do. **Jev never writes a query.** You write the candidates; Jev picks one or says none of them would add anything.
 
 `jev search` runs one round of that loop and hands back the decision. Use it instead of guessing, and instead of burning a frontier turn on "should I search again?".
+
+On Hermes, follow the session's search ranking guidance: `required` (the default) calls for Jev after web searches; `optional` lets you verify an obvious source directly and reserve Jev for noisy or ambiguous shortlists; `off` omits automatic ranking guidance but leaves explicit calls available. This does not change automatic web result screening. The workflow below applies when you use Jev.
 
 ## Do this
 

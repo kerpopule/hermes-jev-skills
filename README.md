@@ -94,10 +94,19 @@ Start in shadow mode. It is the honest way to see what Jev would do before it do
 /jev notice on               show "[Jev] hard · coding → kimi-k3 · confidence 0.92" on routed replies
 /jev screen shadow           screen web_search / web_extract results for injected instructions, log only
 /jev screen on               withhold the parts that carry them, with a notice in their place
+/jev search_ranking optional let routine lookups go straight to the strongest sources
 /jev routing on all          make it the default for every profile (a profile's own setting still wins)
 ```
 
-The agent gets five tools: `jev_memory_filter`, `jev_compact_select`, `jev_choose_action`, `jev_supervise`, `jev_escalate`.
+`/jev search_ranking required|optional|off [all]` sets the guidance for new sessions:
+
+- `required` (default): instruct the agent to use `jev_search` after web searches, as before.
+- `optional`: let the agent verify obvious sources directly and use Jev for noisy or ambiguous results.
+- `off`: omit automatic ranking guidance. The agent can still call `jev_search` explicitly; this is not a tool-access or network control.
+
+Use `/jev` to see the saved mode, then start a new session for it to take effect. A profile's `/jev` setting takes precedence over `all`, then `plugins.entries.hermes-jev.settings.search_ranking` in `config.yaml`. Missing or unrecognized values fall back to `required`. Automatic `web_search` and `web_extract` screening is still controlled by `/jev screen`; model routing is unchanged.
+
+The agent gets six tools: `jev_memory_filter`, `jev_search`, `jev_compact_select`, `jev_choose_action`, `jev_supervise`, `jev_escalate`.
 
 The `hermes-jev` plugin uses only public plugin seams (`pre_llm_call`, `transform_tool_result`, the `llm_request` middleware, tools, a slash command), so `hermes update` does not break it and nothing in Hermes core is patched.
 
