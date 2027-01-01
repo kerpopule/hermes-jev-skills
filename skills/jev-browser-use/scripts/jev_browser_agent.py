@@ -17,7 +17,7 @@ Safety properties enforced by this runner
 * Exactly one browser context is used, and it is always closed.
 * Success is an independently verified page/postcondition check, never the
   agent's own DONE choice.
-* Refuses to start without a TypeSafe credential.
+* Refuses to start without a credential for the selected decision provider.
 
 Self-locating: if ``jev_ultrafast`` is not importable in the current interpreter,
 this script re-execs itself with the vendored repo's virtualenv python.
@@ -395,10 +395,24 @@ def ensure_importable(argv: list[str] | None = None) -> None:
     )
 
 
+def _add_jevkit_path():
+    # The installer copies skills, not jevkit; use the checkout, Hermes plugin, or CLI symlink.
+    for path in (Path(__file__), shutil.which("jev")):
+        if path:
+            for parent in Path(path).resolve().parents:
+                for root in (parent, parent / "plugins" / "hermes-jev"):
+                    if (root / "jevkit" / "browser_ultrafast.py").is_file():
+                        if str(root) not in sys.path:
+                            sys.path.insert(0, str(root))
+                        return
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Bounded browser-use + Jev runner")
     p.add_argument("--url", required=True, help="Starting URL.")
     p.add_argument("--goal", required=True, help="One narrow, non-sensitive goal.")
+    p.add_argument("--decision-provider", choices=("typesafe", "openrouter"), default="typesafe",
+                   help="TypeSafe (default), or OpenRouter decisions only, on public pages without typing.")
     p.add_argument("--allow-hosts", required=True,
                    help="Comma-separated host allowlist. The run aborts if the page leaves it.")
     p.add_argument("--max-ticks", type=int, default=10, help="Hard cap on Jev calls (default 10).")
@@ -510,18 +524,19 @@ def main(argv: list[str] | None = None) -> int:
     if not 1 <= args.max_ticks <= 100:
         raise SystemExit('--max-ticks must be between 1 and 100')
 
-    creds = resolve_credentials(dict(os.environ))
-    print(f"typesafe: {redact(creds.get('TYPESAFE_API_KEY'))} model={creds['TYPESAFE_MODEL']}")
-    if creds.get("TEXT_MODEL_PROVIDER") == "claude-cli":
-        print(f"text helper: claude-cli model={creds['TEXT_MODEL']} cli={creds.get('CLAUDE_CLI', '(not found)')}")
-    else:
-        print(f"text helper: {redact(creds.get('TEXT_MODEL_API_KEY'))} model={creds['TEXT_MODEL']} "
-              f"base={creds['TEXT_MODEL_BASE_URL']}")
-    if "TYPESAFE_API_KEY" not in creds:
-        print("FAIL: no TypeSafe credential. Run `jev setup-key`.")
-        return 2
-    for k, v in creds.items():
-        os.environ[k] = v
+    if args.decision_provider == "typesafe":
+        creds = resolve_credentials(dict(os.environ))
+        print(f"typesafe: {redact(creds.get('TYPESAFE_API_KEY'))} model={creds['TYPESAFE_MODEL']}")
+        if creds.get("TEXT_MODEL_PROVIDER") == "claude-cli":
+            print(f"text helper: claude-cli model={creds['TEXT_MODEL']} cli={creds.get('CLAUDE_CLI', '(not found)')}")
+        else:
+            print(f"text helper: {redact(creds.get('TEXT_MODEL_API_KEY'))} model={creds['TEXT_MODEL']} "
+                  f"base={creds['TEXT_MODEL_BASE_URL']}")
+        if "TYPESAFE_API_KEY" not in creds:
+            print("FAIL: no TypeSafe credential. Run `jev setup-key`.")
+            return 2
+        for k, v in creds.items():
+            os.environ[k] = v
 
     allow = [h for h in (args.allow_hosts or "").split(",") if h.strip()]
     if not allow:
@@ -534,6 +549,24 @@ def main(argv: list[str] | None = None) -> int:
     # script into the vendored venv. A browser started before the exec is orphaned:
     # the replacement process never runs the parent's atexit handler, so it leaks.
     ensure_importable(argv)
+    from jev_ultrafast import Agent
+
+    if args.decision_provider == "openrouter":
+        _add_jevkit_path()
+        try:
+            from jevkit import browser_ultrafast, keystore
+        except ImportError:
+            print("FAIL: OpenRouter browser decisions require the current Jev kit. Run from the checkout or reinstall.")
+            return 2
+        key = keystore.resolve("openrouter")
+        if not key:
+            print("FAIL: no OpenRouter credential. Run `jev setup-key --provider openrouter`.")
+            return 2
+        try:
+            Agent = browser_ultrafast.openrouter_agent(Agent, key)
+        except (AttributeError, OSError, TypeError, ValueError):
+            print("FAIL: this Ultrafast chooser is not supported for OpenRouter. See the browser skill.")
+            return 2
 
     owned = None
     if args.cdp:
@@ -549,7 +582,6 @@ def main(argv: list[str] | None = None) -> int:
                 signal.signal(_signal, lambda *_: (owned.stop(), sys.exit(130)))
 
     try:
-        from jev_ultrafast import Agent
         with Agent(args.url, args.goal) as agent:
             result = run_agent(agent, allow=allow, expect=args.expect, max_ticks=args.max_ticks)
     finally:

@@ -43,6 +43,22 @@ Set `JEV_ULTRAFAST_REPO` to your checkout (default `~/jev-ultrafast`; run `uv sy
 
 Exit 0 only when `--expect` is found in the live title, heading or URL; 4 unverified; 5 left the allowlist; 2 refused to start. Jev picks *where* to type; a separate text helper writes *what* (Jev does not generate text). Choose it once per machine in `~/.config/jev/browser.json` (`TEXT_MODEL`, `TEXT_MODEL_BASE_URL`, optional `TEXT_MODEL_RESPONSE_FORMAT`, `TEXT_MODEL_REASONING`; no credentials in it). Environment variables override it. `"TEXT_MODEL_PROVIDER": "claude-cli"` with `"TEXT_MODEL": "claude-haiku-4-5"` asks the signed-in Claude Code CLI instead, with no key at all (about 6 s per field). Ultrafast supports it on a local branch; see the fleet notes. Otherwise any OpenAI-compatible server works. A local one (127.0.0.1 or localhost) needs no key; LM Studio needs `"TEXT_MODEL_RESPONSE_FORMAT": "json_schema"`, because it rejects `json_object` (supported by Ultrafast with that variable). A remote one takes `TEXT_MODEL_API_KEY`, or `OPENROUTER_API_KEY` from the Keychain. Known gaps: shadow roots, iframes, canvas, file uploads, pop-up tabs. Report the gap; do not invent a DOM workaround.
 
+### OpenRouter: opt-in decisions only
+
+For a public, unauthenticated page and a non-sensitive goal, add `--decision-provider openrouter`
+to the command above. Use `jev setup-key --provider openrouter` or set `OPENROUTER_API_KEY` in
+the environment. This sends Jev choices to OpenRouter's Decisions API, not chat completions.
+It does not need a TypeSafe key and it cannot type: the text helper is never configured or called.
+Without the flag, the TypeSafe chooser and text helper are unchanged, even if an OpenRouter key is present.
+
+Only the goal, title and short action labels with local IDs are sent after a local privacy check.
+No raw page body, page URL, field values, screenshots or action history are sent by this mode.
+Redaction is not a test that a page is public: do not use this on signed-in or private pages.
+Allowlist checks, the tick budget and independent verification still apply; a bad response stops the run.
+This mode requires the stock `Agent.command` contract verified at Ultrafast commit
+`86e0096bf086cc327dccfc365e6cf06af38ac7e6`. An incompatible checkout is refused before a browser
+starts; it does not fall back to TypeSafe or override the installed Ultrafast source.
+
 ## Writing the goal: give the END STATE, not the hops
 
 Jev Ultrafast is an end-goal loop — its own instruction to Jev is *"advance the user's

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.27.0
+
+- Add opt-in OpenRouter Decisions support to the Jev Ultrafast wrapper for public pages without typing. Keep the TypeSafe and text-helper defaults unchanged; stop on incompatible Ultrafast builds or invalid decisions.
+
 ## 0.26.0 (2026-12-24)
 
 Released by the daily Jev steward: 27 commit(s) on main since v0.25.3.

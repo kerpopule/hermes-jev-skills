@@ -1,0 +1,201 @@
+"""Run the wrapper and real Jev client, faking only the browser and transport."""
+import contextlib
+import hashlib
+import inspect
+import io
+import json
+import os
+import sys
+import types
+import unittest
+from unittest.mock import patch
+
+from jevkit import client
+from test_browser_runner import runner
+
+
+def choose(*args):
+    raise AssertionError("stock TypeSafe chooser must not be called")
+
+
+class Agent:
+    actions = []
+    executed = []
+    requests = []
+
+    def __init__(self, url, goal):
+        self.goal = goal
+        self.browser = self
+        self.state = {"page": {"url": url, "title": "Public reference", "text": "body stays local",
+                               "actions": self.actions, "fingerprint": "fixture"},
+                      "status": "ready", "history": [], "text_calls": []}
+
+    def command(self, name, body=None):
+        page = self.state["page"]
+        if name == "predict":
+            self.state["decision"] = choose(page, self.goal, self.state["history"])
+        else:
+            assert body["fingerprint"] == page["fingerprint"]
+            choice = self.state["decision"]["choice"]
+            if choice == "DONE":
+                self.state["status"] = "done"
+            else:
+                self.executed.append(choice)
+                self.state["history"].append({"text": "typed history stays local"})
+
+    def evaluate(self, expr):
+        return self.state["page"]["title"]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
+class OpenRouterTests(unittest.TestCase):
+    def setUp(self):
+        Agent.executed.clear()
+        Agent.requests.clear()
+        Agent.actions = [
+            {"id": "e1", "kind": "click", "label": "Open reference", "value": "field stays local"},
+            {"id": "e2", "kind": "fill", "label": "Field label stays local"},
+        ]
+        self.argv = ["--url", "https://example.org/?local-url-marker", "--goal", "Find the reference",
+                     "--allow-hosts", "example.org", "--expect", "Public reference", "--json",
+                     "--cdp", "ws://127.0.0.1:1/devtools/browser/test"]
+        self.addCleanup(patch.stopall)
+        self.env = patch.dict(os.environ, {"OPENROUTER_API_KEY": "fixture", "TYPESAFE_MODEL": "not-this-model",
+                                          "TYPESAFE_BASE_URL": "https://unused.example.org"}, clear=True).start()
+        patch.dict(sys.modules, {"jev_ultrafast": types.SimpleNamespace(Agent=Agent)}).start()
+        self.keychain = patch.object(runner, "keychain_get", return_value=None).start()
+        patch.object(runner, "text_model_config", return_value={}).start()
+        patch.object(client.keystore, "_from_keychain", return_value=None).start()
+        patch.object(client.keystore, "_from_file", return_value=None).start()
+        self.send = patch.object(client, "_openrouter_transport", side_effect=self.reply).start()
+        patch.object(client, "_http_transport", side_effect=AssertionError("unexpected model endpoint")).start()
+
+    def reply(self, body, headers, timeout):
+        request = json.loads(body)
+        Agent.requests.append(request)
+        pick = "CLICK" if len(Agent.requests) == 1 else "DONE"
+        criteria = request["questions"]["operation"]["criteria"]
+        return json.dumps({"answers": {"operation": {"type": "choice", "choice": pick,
+                           "confidence": 1.0, "probabilities": {k: float(k == pick) for k in criteria}}}}).encode()
+
+    def run_openrouter(self, *, compatible=True):
+        from jevkit import browser_ultrafast
+        out = io.StringIO()
+        fingerprint = hashlib.sha256(inspect.getsource(Agent.command).encode()).hexdigest()
+        with patch.object(browser_ultrafast, "_COMMAND_SHA256", fingerprint if compatible else ""), \
+                contextlib.redirect_stdout(out):
+            code = runner.main([*self.argv, "--decision-provider", "openrouter"])
+        lines = out.getvalue().splitlines()
+        return code, json.loads(lines[-1]) if code in (0, 4) else None
+
+    def test_cli_exposes_opt_in(self):
+        self.assertIn("--decision-provider", runner.build_parser().format_help())
+
+    def test_openrouter_executes_only_observed_choices_and_verifies_done(self):
+        code, result = self.run_openrouter()
+        self.assertEqual(code, 0)
+        self.assertTrue(result["verified"])
+        self.assertEqual(Agent.executed, ["e1"])
+        self.assertEqual(result["text_calls"], 0)
+        self.assertNotIn("TYPESAFE_API_KEY", os.environ)
+        self.assertNotIn("TEXT_MODEL_API_KEY", os.environ)
+        self.assertIs(Agent.command.__globals__["choose"], choose)
+        self.keychain.assert_not_called()
+        self.assertEqual(self.send.call_count, 2)
+        for request in Agent.requests:
+            self.assertEqual(request["model"], client.OPENROUTER_MODEL)
+            self.assertEqual(set(request["questions"]), {"operation"})
+            self.assertEqual(set(request["questions"]["operation"]["criteria"]), {"DONE", "BLOCKED", "CLICK"})
+            self.assertNotIn("stays local", json.dumps(request))
+            self.assertNotIn("local-url-marker", json.dumps(request))
+
+    def test_openrouter_refuses_sensitive_goal_and_labels_without_a_request(self):
+        for field in ("goal", "label"):
+            with self.subTest(field=field):
+                if field == "goal":
+                    self.argv[3] = "Find the password"
+                else:
+                    self.argv[3] = "Find the reference"
+                    Agent.actions[0]["label"] = "Reveal access token"
+                code, _ = self.run_openrouter()
+                self.assertEqual(code, 4)
+        self.send.assert_not_called()
+        self.assertEqual(Agent.executed, [])
+
+    def test_singleton_label_is_available_for_operation_choice_but_scrubbed(self):
+        Agent.actions[0]["label"] = "See person@example.org"
+        self.assertEqual(self.run_openrouter()[0], 0)
+        self.assertEqual(Agent.requests[0]["state"]["targets"], {"CLICK": {"e1": "See [email]"}})
+        self.assertNotIn("click_target", Agent.requests[0]["questions"])
+
+    def test_disallowed_or_unexpected_provider_reply_cannot_act(self):
+        for reply in (b'{"answers":{}}', b'{"answers":{"click_target":{}}}',
+                      b'{"answers":{"operation":{"type":"choice","choice":"TYPE_TEXT",'
+                      b'"confidence":1,"probabilities":{"TYPE_TEXT":1}}}}'):
+            with self.subTest(reply=reply):
+                self.send.side_effect = None
+                self.send.return_value = reply
+                code, result = self.run_openrouter()
+                self.assertEqual(code, 4)
+                self.assertFalse(result["verified"])
+        self.assertEqual(Agent.executed, [])
+
+    def test_multiple_targets_are_chosen_by_the_provider(self):
+        Agent.actions.append({"id": "e3", "kind": "click", "label": "Other reference"})
+
+        def reply(body, headers, timeout):
+            payload = json.loads(self.reply(body, headers, timeout))
+            criteria = json.loads(body)["questions"]["click_target"]["criteria"]
+            self.assertEqual(criteria, {"e1": "Open reference", "e3": "Other reference"})
+            payload["answers"]["click_target"] = {"type": "choice", "choice": "e3", "confidence": .8,
+                                                    "probabilities": {"e1": .2, "e3": .8}}
+            return json.dumps(payload).encode()
+
+        self.send.side_effect = reply
+        self.assertEqual(self.run_openrouter()[0], 0)
+        self.assertEqual(Agent.executed, ["e3"])
+
+    def test_transport_failure_stops_without_retry_or_action(self):
+        self.send.side_effect = client.JevError("network")
+        code, result = self.run_openrouter()
+        self.assertEqual(code, 4)
+        self.assertFalse(result["verified"])
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(Agent.executed, [])
+
+    def test_changed_ultrafast_contract_stops_before_browser_start(self):
+        with patch.object(runner, "start_owned_browser") as start:
+            self.argv = self.argv[:-2]
+            self.assertEqual(self.run_openrouter(compatible=False)[0], 2)
+        start.assert_not_called()
+        self.send.assert_not_called()
+
+    def test_openrouter_credential_is_not_a_typesafe_fallback(self):
+        with contextlib.redirect_stdout(io.StringIO()), patch.object(runner, "ensure_importable") as load:
+            self.assertEqual(runner.main(self.argv), 2)
+        load.assert_not_called()
+        self.send.assert_not_called()
+
+    def test_typesafe_default_leaves_vendor_chooser_and_text_helper_in_place(self):
+        self.env["TYPESAFE_API_KEY"] = "fixture"
+        self.env["TEXT_MODEL"] = "original-text-model"
+        self.env["JEV_PROVIDER"] = "openrouter"
+        with patch(f"{__name__}.choose", return_value={"choice": "DONE"}) as stock, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(runner.main(self.argv), 0)
+        stock.assert_called_once()
+        self.assertEqual(os.environ["TEXT_MODEL"], "original-text-model")
+        self.assertIn("TEXT_MODEL_API_KEY", os.environ)
+        self.send.assert_not_called()
+
+    def test_explicit_openrouter_without_its_credential_does_not_use_typesafe(self):
+        self.env.pop("OPENROUTER_API_KEY")
+        self.env["TYPESAFE_API_KEY"] = "fixture"
+        self.assertEqual(self.run_openrouter()[0], 2)
+        self.send.assert_not_called()
+        self.keychain.assert_not_called()
